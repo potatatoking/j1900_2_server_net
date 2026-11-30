@@ -207,10 +207,16 @@ test('GitHub diagnostic codes distinguish permissions, rate limits and upstream 
 
 test('configuration validation rejects invalid structures and an automatic sync sees newly enabled settings', async t => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'blog-activity-settings-'));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  let store;
+  t.after(async () => {
+    if (store) {
+      store.close();
+      await store.sync(); // Finish the cache write before removing its directory.
+    }
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 3 });
+  });
   const settingsFile = path.join(dir, 'activity-settings.json');
-  const store = await createActivityStore({ dataDir: dir, intervalMs: 20, collectGithubImpl: async () => ({ ...blankActivity().github, status: 'ok', updatedAt: new Date().toISOString() }) });
-  t.after(() => store.close());
+  store = await createActivityStore({ dataDir: dir, intervalMs: 20, collectGithubImpl: async () => ({ ...blankActivity().github, status: 'ok', updatedAt: new Date().toISOString() }) });
   await assert.rejects(store.validateSettings(), /请先/);
   for (const invalid of [[], 'invalid', { github: [] }]) {
     await fs.writeFile(settingsFile, JSON.stringify(invalid));
