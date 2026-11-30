@@ -38,7 +38,7 @@ async function checkPage(name) {
   requireCheck(/['"]moods['"]/.test(routes), `${name}：路由不接受 #moods`);
   requireCheck(!/function moodHistory\(/.test(app), `${name}：旧版首页心情函数会覆盖新的七天筛选`);
   requireCheck(/function moodsPage\(/.test(moods) && /function recentMoods\(/.test(moods), `${name}：心情模块不完整`);
-  requireCheck(css.includes('.mood-month-strip'), `${name}：心情样式缺少月份书签`);
+  requireCheck(css.includes('.mood-date-list'), `${name}：心情样式缺少日期列表`);
   if (name === 'admin') requireCheck(/href=["']#moods["']>心情管理/.test(html), '后台心情管理入口没有指向历史页');
 }
 
