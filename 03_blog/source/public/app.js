@@ -220,16 +220,7 @@ let chapterNavigatePending = '';
 function changePage() {
   const page = route();
   const differentPage = document.body.dataset.page !== page;
-  if (!differentPage && page === 'moods') {
-    const position = window.scrollY;
-    const lists = [...(app.querySelectorAll?.('.mood-date-list nav') || [])].map(node => node.scrollTop);
-    render();
-    [...(app.querySelectorAll?.('.mood-date-list nav') || [])].forEach((node,index) => { node.scrollTop = lists[index] || 0; });
-    window.scrollTo({ top: position, behavior: 'instant' });
-    const reading = app.querySelector('.mood-day-reading');
-    if (reading?.animate && !motionReduced()) reading.animate([{ opacity: .35, transform: 'translateY(5px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 180, easing: 'ease-out' });
-    return;
-  }
+  if (!differentPage && page === 'moods' && updateMoodDayView()) return;
   state.searchQuery = '';
   if (modal.open) requestModalClose();
   if (fanOpen) closeFanNavigation(false, false);

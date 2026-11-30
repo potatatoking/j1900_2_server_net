@@ -85,6 +85,35 @@ function moodsPage() {
   return `<div class="container page-moods mood-simple"><a class="back-to-directory" href="#home">← 回到首页</a><header class="mood-simple-heading"><div><span class="journal-kicker">THE WEATHER WITHIN</span><h1>心情手记</h1><p>选一个日子，读一读那天的心情。</p></div>${state.admin ? '<button class="btn mood-write" type="button" data-action="edit-mood">记录心情 ↗</button>' : ''}</header>${all.length ? `<div class="mood-basic-browser"><div class="mood-recorded-dates">${links(years,'year','年',year)}${links(months,'month','月',month)}${links(days,'day','日',selected.date)}</div><section class="mood-day-reading" aria-label="当天心情"><span class="journal-kicker">A DAY TO KEEP</span>${moodCard(selected,true)}</section></div>` : '<div class="mood-archive-empty"><h2>还没有心情记录</h2><p>等第一篇心情，慢慢写下。</p></div>'}</div>`;
 }
 
+let moodReadingAnimation;
+function updateMoodDayView() {
+  const reading = app.querySelector('.mood-day-reading');
+  if (!reading) return false;
+  const template = document.createElement('template');
+  template.innerHTML = moodsPage();
+  const nextReading = template.content.querySelector('.mood-day-reading');
+  if (!nextReading) return false;
+  const lists = app.querySelectorAll('.mood-date-list nav');
+  template.content.querySelectorAll('.mood-date-list nav').forEach((next, index) => {
+    const current = lists[index];
+    if (!current) return;
+    const oldLinks = [...current.querySelectorAll('a')];
+    const newLinks = [...next.querySelectorAll('a')];
+    if (oldLinks.map(link=>link.getAttribute('href')).join('|') !== newLinks.map(link=>link.getAttribute('href')).join('|')) {
+      current.innerHTML = next.innerHTML;
+      current.scrollTop = 0;
+    } else newLinks.forEach((link, index) => {
+      oldLinks[index].className = link.className;
+      if (link.hasAttribute('aria-current')) oldLinks[index].setAttribute('aria-current', 'true');
+      else oldLinks[index].removeAttribute('aria-current');
+    });
+  });
+  moodReadingAnimation?.cancel();
+  reading.innerHTML = nextReading.innerHTML;
+  if (reading.animate && !motionReduced()) moodReadingAnimation = reading.animate([{opacity:.4,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:180,easing:'ease-out'});
+  return true;
+}
+
 function moodModal(day = localDay()) {
   const entry = state.moods.find(item => item.date === day);
   openModal(`<div class="mood-composer"><span class="journal-kicker">A NOTE TO MYSELF</span><h2 id="mood-composer-title">今天，心里是什么天气？</h2><p>挑一种心情，再为这一天留下一点文字。</p><form id="mood-form">

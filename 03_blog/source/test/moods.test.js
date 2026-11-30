@@ -56,8 +56,9 @@ test('switching dates keeps the scroll position and avoids the full page transit
  context.document.body={dataset:{page:'moods'}};
  context.window.scrollY=380;
  const positions=[];context.window.scrollTo=value=>positions.push(value.top);
- run('render=()=>{};changePage()');
- assert.deepEqual(positions,[380]);
+ run('globalThis.partialUpdates=0; updateMoodDayView=()=>{partialUpdates++;return true;};render=()=>{throw new Error("Full page render must not run")};changePage()');
+ assert.deepEqual(positions,[]);
+ assert.equal(run('partialUpdates'),1);
 });
 
 test('mood journal escapes notes, gives editing controls only to admins and offers all moods in the composer', async () => {
