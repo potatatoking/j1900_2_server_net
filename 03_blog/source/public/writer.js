@@ -18,19 +18,19 @@
     } catch { /* Storage may be disabled. */ }
   }
   function url(value) { try { const u = new URL(value); return ['http:','https:'].includes(u.protocol) && !u.username && !u.password ? u.href : ''; } catch { return ''; } }
-  function renderNodes(nodes = []) {
+  function renderNodes(nodes = [], previews = false) {
     return nodes.map(n => {
       if (n.type === 'text') return escape(n.text);
       if (!tags.has(n.type)) return '';
       if (n.type === 'br') return '<br>';
-      if (n.type === 'img') return /^\/assets\/uploads\/[\w-]+\.(png|jpg|webp)$/.test(n.src || '') ? `<img src="${escape(n.src)}" alt="${escape(n.alt)}" loading="lazy">` : '';
-      const inner = renderNodes(n.children || []);
+      if (n.type === 'img') return /^\/assets\/uploads\/[\w-]+\.(png|jpg|webp)$/.test(n.src || '') ? (previews ? `<img class="document-image-original" src="${escape(window.BlogImages.source(n.src))}" alt="${escape(n.alt)}" loading="lazy" decoding="async" data-image-original="${escape(n.src)}" role="button" tabindex="0" aria-label="查看原图：${escape(n.alt || '正文配图')}">` : `<img src="${escape(n.src)}" alt="${escape(n.alt)}" loading="lazy">`) : '';
+      const inner = renderNodes(n.children || [], previews);
       if (n.type === 'a') return url(n.href) ? `<a href="${escape(url(n.href))}" target="_blank" rel="noopener noreferrer nofollow ugc">${inner}</a>` : inner;
       return `<${n.type}>${inner}</${n.type}>`;
     }).join('');
   }
   function render(post) {
-    const text = post.document ? renderNodes(post.document) : escape(post.content).replace(/\n/g, '<br>');
+    const text = post.document ? renderNodes(post.document, true) : escape(post.content).replace(/\n/g, '<br>');
     return `<div class="document-body">${text}</div>${post.sourceUrl && url(post.sourceUrl) ? `<p class="document-source"><a href="${escape(url(post.sourceUrl))}" target="_blank" rel="noopener noreferrer nofollow ugc">关联链接 ↗</a></p>` : ''}${post.attachments?.length ? `<ul class="document-attachments">${post.attachments.map((id,i) => /^[\w-]+$/.test(id) ? `<li><a href="/api/documents/${escape(id)}" target="_blank" rel="noopener">📎 ${escape(files.get(id)?.name || `文档 ${i+1}`)} · 下载</a></li>` : '').join('')}</ul>` : ''}`;
   }
   function serialize(parent) {
@@ -47,6 +47,7 @@
     });
   }
   async function api(route, method = 'GET', data) {
+    if (data && window.BlogImages) data = await window.BlogImages.prepare(data);
     const r = await fetch(route, {method, headers: data ? {'Content-Type':'application/json'} : {}, body:data ? JSON.stringify(data) : undefined});
     const value = await r.json();
     if (!r.ok) throw new Error(value.error || '保存失败，请稍后再试');

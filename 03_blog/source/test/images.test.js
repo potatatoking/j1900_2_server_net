@@ -51,6 +51,25 @@ test('post images upload, validate, persist and can be removed', async t => {
   const imageResponse = await fetch(`${base}${uploaded.data.url}`);
   assert.equal(imageResponse.headers.get('content-type'), 'image/png');
   assert.deepEqual(Buffer.from(await imageResponse.arrayBuffer()), Buffer.from(tinyPng, 'base64'));
+  const previewBytes = Buffer.from('UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v02aAA=', 'base64');
+  const withPreview = await call('/api/writing/images', 'POST', {image:`data:image/png;base64,${tinyPng}`, imagePreview:'data:image/webp;base64,'+previewBytes.toString('base64')}, cookie);
+  assert.equal(withPreview.status, 201);
+  const previewResponse = await fetch(`${base}${withPreview.data.url}?preview=1`);
+  assert.equal(previewResponse.headers.get('content-type'), 'image/webp');
+  assert.deepEqual(Buffer.from(await previewResponse.arrayBuffer()), previewBytes);
+  const originalResponse = await fetch(base + withPreview.data.url);
+  assert.deepEqual(Buffer.from(await originalResponse.arrayBuffer()), Buffer.from(tinyPng,'base64'));
+  const previewHead = await fetch(`${base}${withPreview.data.url}?preview=1`, {method:'HEAD'});
+  assert.equal(previewHead.headers.get('content-type'), 'image/webp');
+  assert.equal((await previewHead.arrayBuffer()).byteLength, 0);
+  const missingPreview = await fetch(`${base}${uploaded.data.url}?preview=1`);
+  assert.equal(missingPreview.headers.get('content-type'), 'image/svg+xml');
+  assert.match(await missingPreview.text(), /点击查看原图/);
+  const beforeInvalid = await fs.readdir(path.join(dir,'public/assets/uploads'));
+  for (const imagePreview of ['data:image/webp;base64,YWJj','data:image/png;base64,'+tinyPng,'data:image/webp;base64,'+Buffer.alloc(255001).toString('base64')]) {
+    assert.equal((await call('/api/images','POST',{image:`data:image/png;base64,${tinyPng}`,imagePreview},cookie)).status,400);
+  }
+  assert.deepEqual(await fs.readdir(path.join(dir,'public/assets/uploads')), beforeInvalid);
   // Exercise the binary limit through every upload route, including base64 request overhead.
   const boundary = Buffer.alloc(5_000_000);
   Buffer.from(tinyPng, 'base64').copy(boundary);

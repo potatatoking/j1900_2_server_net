@@ -55,12 +55,12 @@ body[data-page="study"] .btn,body[data-page="talk"] .btn{background:#8269a6;box-
 @media(max-width:700px){.entry-art{left:5px;width:190px;max-height:160px}.page-head-art{width:94px;height:90px;margin:-6px -15px -23px 7px}.page-head-copy{max-width:calc(100% - 95px)}.page-head h1{line-height:1.3}}
 @media(max-height:650px) and (max-width:700px){.entry-art{width:145px;max-height:125px}}
 /* 五幅本地生成的笔触背景：颜料在画面中交融，不再分割成三栏。 */
-.entry-page{background:#d9a9bd url('./assets/monet-entry.webp') center center / cover no-repeat}
-body:not(.is-entry){background:#e8d4df url('./assets/monet-life.webp') center center / cover fixed no-repeat}
-body[data-page="life"]{background-image:url('./assets/monet-life.webp')}
-body[data-page="study"]{background-image:url('./assets/monet-study.webp')}
-body[data-page="about"]{background-image:url('./assets/monet-about.webp')}
-body[data-page="talk"]{background-image:url('./assets/monet-talk.webp')}
+.entry-page{background:#d9a9bd url('./assets/monet-entry.webp?preview=1') center center / cover no-repeat}
+body:not(.is-entry){background:#e8d4df url('./assets/monet-life.webp?preview=1') center center / cover fixed no-repeat}
+body[data-page="life"]{background-image:url('./assets/monet-life.webp?preview=1')}
+body[data-page="study"]{background-image:url('./assets/monet-study.webp?preview=1')}
+body[data-page="about"]{background-image:url('./assets/monet-about.webp?preview=1')}
+body[data-page="talk"]{background-image:url('./assets/monet-talk.webp?preview=1')}
 body:not(.is-entry) .top-ribbon{background:linear-gradient(110deg,#d996b3,#b9647d 48%,#9178b0)}
 body:not(.is-entry) .page-head{border-image:linear-gradient(90deg,#d986a7,#b95a74 52%,#8971ac) 1;background:rgba(255,253,252,.64)}
 body:not(.is-entry) .site-footer{background:rgba(255,249,252,.70);backdrop-filter:blur(8px)}

@@ -19,7 +19,7 @@ async function setup(clipboard = true) {
     URL, setTimeout: () => 0, clearTimeout() {}
   });
   const source = await fs.readFile(new URL('../public/app.js', import.meta.url), 'utf8');
-  vm.runInContext(source.replace(/\nload\(\);\s*$/, '') + '\nObject.assign(state, previewData);', context);
+  vm.runInContext(source.replace(/const ownFriendProfile = Object\.freeze\(\{[\s\S]*?\}\);/, `const ownFriendProfile = Object.freeze({name:'个人记事簿',link:'https://blog.example.test/',avatar:'https://blog.example.test/assets/avatar.svg',descr:'记录生活与学习'});`).replace(/\nload\(\);\s*$/, '') + '\nObject.assign(state, previewData);', context);
   return { run: code => vm.runInContext(code, context), handlers, copied, selected: () => selected };
 }
 

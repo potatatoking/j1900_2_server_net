@@ -260,8 +260,8 @@ async function writingApi(req, res, url) {
   if (!['/api/documents','/api/writing/images'].includes(route) && !route.startsWith('/api/documents/') && !route.startsWith('/api/drafts')) return false;
   if (!['GET','HEAD'].includes(req.method) && limited(req)) { json(res,429,{error:'操作太频繁，请稍后再试'}); return true; }
   if (route === '/api/writing/images' && req.method === 'POST') {
-    const input = await body(req, 7_000_000);
-    json(res,201,{url:await storeImage(input.image)}); return true;
+    const input = await body(req, 7_500_000);
+    json(res,201,{url:await storeImage(input.image, input.imagePreview)}); return true;
   }
   if (route === '/api/documents' && req.method === 'POST') {
     const input = await body(req, 14000000);
@@ -339,7 +339,7 @@ async function writingApi(req, res, url) {
   json(res,405,{error:'请求方式不支持'}); return true;
 }
 
-async function storeImage(image) {
+async function storeImage(image, preview) {
   const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(typeof image === 'string' ? image : '');
   if (!match) throw new Error('请选择 PNG、JPEG 或 WebP 图片');
   const bytes = Buffer.from(match[2], 'base64');
@@ -348,11 +348,28 @@ async function storeImage(image) {
     : match[1] === 'jpeg' ? bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
     : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
   if (!valid) throw new Error('图片内容与格式不符');
+  let previewBytes;
+  if (preview !== undefined) {
+    const encoded = /^data:image\/webp;base64,([A-Za-z0-9+/]+={0,2})$/.exec(typeof preview === 'string' ? preview : '');
+    if (!encoded) throw new Error('压缩图格式无效');
+    previewBytes = Buffer.from(encoded[1], 'base64');
+    if (previewBytes.length < 12 || previewBytes.length > 255000 || previewBytes.toString('ascii', 0, 4) !== 'RIFF' || previewBytes.toString('ascii', 8, 12) !== 'WEBP') throw new Error('压缩图内容或大小无效');
+  }
   const extension = match[1] === 'jpeg' ? 'jpg' : match[1];
   const uploadDir = path.join(publicDir, 'assets', 'uploads');
   await fs.mkdir(uploadDir, { recursive: true });
   const avatar = `/assets/uploads/${crypto.randomUUID()}.${extension}`;
   await fs.writeFile(path.join(uploadDir, path.basename(avatar)), bytes);
+  if (previewBytes) {
+    const previewDir = path.join(uploadDir, '.previews');
+    try {
+      await fs.mkdir(previewDir, { recursive: true });
+      await fs.writeFile(path.join(previewDir, path.basename(avatar) + '.webp'), previewBytes, { flag: 'wx' });
+    } catch (error) {
+      await fs.unlink(path.join(uploadDir, path.basename(avatar)));
+      throw error;
+    }
+  }
   return avatar;
 }
 
@@ -378,7 +395,7 @@ async function friendFields(input, current = {}) {
   return { name, description, url: friendUrl(input.url), avatar, rss: friendUrl(Object.hasOwn(input, 'rss') ? input.rss : current.rss, true) };
 }
 async function resolveBookCover(input, currentCover = '') {
-  if (Object.hasOwn(input, 'coverImage')) return storeImage(input.coverImage);
+  if (Object.hasOwn(input, 'coverImage')) return storeImage(input.coverImage, input.coverPreview);
   if (!Object.hasOwn(input, 'cover')) return currentCover;
   const value = String(input.cover ?? '').trim();
   if (!value) return '';
@@ -435,9 +452,9 @@ async function api(req, res, url) {
       return json(res, 200, db.friends.filter(item => item.status === 'published'));
     }
     if (req.method === 'POST') {
-      const input = await body(req, 7_000_000), fields = await friendFields(input);
+      const input = await body(req, 7_500_000), fields = await friendFields(input);
       if (duplicateFriend(fields.url)) return json(res, 409, { error: '这个站点已收录或正在审核中，请勿重复提交' });
-      if (Object.hasOwn(input, 'avatarImage')) fields.avatar = await storeImage(input.avatarImage);
+      if (Object.hasOwn(input, 'avatarImage')) fields.avatar = await storeImage(input.avatarImage, input.avatarPreview);
       const friend = { ...fields, id: crypto.randomUUID(), status: isAdmin(req) ? 'published' : 'pending', createdAt: new Date().toISOString() };
       db.friends.unshift(friend);
       await save(); return json(res, 201, friend);
@@ -450,10 +467,10 @@ async function api(req, res, url) {
     const friend = db.friends.find(item => item.id === friendId);
     if (!friend) return json(res, 404, { error: '友链不存在' });
     if (req.method === 'PUT') {
-      const input = await body(req, 7_000_000), fields = await friendFields(input, friend);
+      const input = await body(req, 7_500_000), fields = await friendFields(input, friend);
       if (!['pending', 'published'].includes(input.status)) return json(res, 400, { error: '请选择待审核或已发布' });
       if (duplicateFriend(fields.url, friendId)) return json(res, 409, { error: '这个站点已收录或正在审核中' });
-      if (Object.hasOwn(input, 'avatarImage')) fields.avatar = await storeImage(input.avatarImage);
+      if (Object.hasOwn(input, 'avatarImage')) fields.avatar = await storeImage(input.avatarImage, input.avatarPreview);
       Object.assign(friend, fields, { status: input.status, updatedAt: new Date().toISOString() });
       await save(); return json(res, 200, friend);
     }
@@ -581,7 +598,7 @@ async function api(req, res, url) {
     if (!requireAdmin(req, res)) return;
     const book = db.readingHistory.find(item => item.id === readingBookId);
     if (!book) return json(res, 404, { error: '未找到这本书' });
-    const input = await body(req, 7_000_000);
+    const input = await body(req, 7_500_000);
     const title = clean(input.book, 100);
     if (!title) return json(res, 400, { error: '请填写书名' });
     const completedAt = input.completedAt ? String(input.completedAt) : null;
@@ -628,8 +645,8 @@ async function api(req, res, url) {
   }
   if (['/api/profile/avatar', '/api/images'].includes(route) && req.method === 'POST') {
     if (!requireAdmin(req, res)) return;
-    const input = await body(req, 7_000_000);
-    const avatar = await storeImage(input.image);
+    const input = await body(req, 7_500_000);
+    const avatar = await storeImage(input.image, input.imagePreview);
     if (route === '/api/images') return json(res, 201, { url: avatar });
     db.profile.avatar = avatar;
     await save();
@@ -743,6 +760,18 @@ http.createServer(async (req, res) => {
     let stat;
     try { stat = await fs.stat(target); } catch { return json(res, 404, { error: '文件不存在' }); }
     if (!stat.isFile()) return json(res, 404, { error: '文件不存在' });
+    if (url.searchParams.get('preview') === '1' && /^\/assets\/(?:uploads\/)?[\w.-]+\.(png|jpg|webp)$/i.test(url.pathname)) {
+      const preview = path.join(path.dirname(target), '.previews', path.basename(target) + '.webp');
+      try {
+        const previewStat = await fs.stat(preview);
+        if (!previewStat.isFile()) throw new Error('Missing preview');
+        target = preview;
+      } catch {
+        // Never fetch the original as an automatic fallback.
+        res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#f4efe9"/><text x="320" y="180" text-anchor="middle" fill="#76695f" font-size="22">预览暂不可用 · 点击查看原图</text></svg>');
+      }
+    }
     res.writeHead(200, { 'Content-Type': mime[path.extname(target)] || 'application/octet-stream', 'Cache-Control': target.endsWith('.html') ? 'no-cache' : 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
     if (req.method === 'HEAD') return res.end();
     const stream = createReadStream(target);
