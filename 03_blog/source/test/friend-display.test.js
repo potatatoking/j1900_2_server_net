@@ -50,10 +50,12 @@ test('public friend cards shuffle while pending reviews retain their order and s
 });
 
 test('the supplied exchange profile copies exactly and remains selectable without clipboard support', async () => {
-  const expected = '- name: 个人记事簿\n  link: https://blog.example.test/\n  avatar: https://blog.example.test/assets/avatar.svg\n  descr: 记录生活与学习';
+  const expected = 'Name：个人记事簿\nLink：https://blog.example.test/\nImage：https://blog.example.test/assets/avatar.svg\nDescription：记录生活与学习';
   const enabled = await setup();
   assert.equal(enabled.run('ownFriendYaml()'), expected);
   const html = enabled.run('friendsPage()');
+  assert.match(html, /class="friend-exchange-row"/);
+  assert.match(html, /Name：.*Link：.*Image：.*Description：/);
   assert.match(html, /https:\/\/blog\.example\.test\/assets\/avatar\.svg/);
   assert.doesNotMatch(html, /staging.invalid/);
   const event = { target: { closest: () => ({ dataset: { action: 'copy-friend-profile' } }) } };
