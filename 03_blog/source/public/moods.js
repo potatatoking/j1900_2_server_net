@@ -130,6 +130,7 @@ function populateMoodForm(day) {
   const entry = state.moods.find(item => item.date === day);
   modal.querySelectorAll('[name="mood"]').forEach(input => { input.checked = input.value === entry?.mood; });
   modal.querySelector('#mood-note').value = entry?.note || '';
+  window.BlogForms?.resize(modal.querySelector('#mood-note'));
   modal.querySelector('#mood-note-count').textContent = `${entry?.note?.length || 0} / 120`;
   modal.querySelector('#mood-save-hint').textContent = entry ? '这一天已有记录，保存将更新原来的心情。' : '心情会长期保存在手记里，访客也可以看到。';
 }

@@ -63,45 +63,119 @@
       initial = {...initial,...saved};
     }
     const container = document.createElement('section'); container.className = 'writing-editor';
-    container.innerHTML = `<div class="writing-toolbar" role="toolbar" aria-label="文档格式"><button type="button" data-command="bold" aria-label="加粗"><b>粗体</b></button><button type="button" data-command="italic">斜体</button><button type="button" data-command="formatBlock" data-value="h2">标题</button><button type="button" data-command="formatBlock" data-value="p">正文</button><button type="button" data-command="insertUnorderedList">列表</button><button type="button" data-command="insertOrderedList">编号</button><button type="button" data-link>文字链接</button><button type="button" data-image>插图</button><button type="button" data-document>上传文档</button><button type="button" data-command="undo">撤销</button></div><div class="writing-page document-body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="正文编辑区" spellcheck="false"></div><label>关联链接（可选）<input class="field writing-source" type="url" placeholder="https://…" value="${escape(initial.sourceUrl)}"></label><div class="writing-attachments"></div><input type="file" class="writing-image-file" accept="image/png,image/jpeg,image/webp" multiple hidden><input type="file" class="writing-document-file" accept=".pdf,.doc,.docx,.txt,.md,.odt" multiple hidden><small>正文插图可裁剪，也可使用原图；文档支持 PDF、Word、TXT、Markdown、ODT，每个最多 10 MB。</small><p class="writing-status" role="status" aria-live="polite"></p><p class="writing-error" role="alert"></p>`;
-    textarea.after(container); textarea.hidden = true; textarea.required = false;
+    container.innerHTML = `<div class="writing-toolbar" role="toolbar" aria-label="文档格式"><span class="writing-tool-group"><button type="button" data-command="bold" aria-label="加粗" title="加粗（Ctrl / ⌘ + B）" aria-pressed="false"><b>粗体</b></button><button type="button" data-command="italic" title="斜体（Ctrl / ⌘ + I）" aria-pressed="false">斜体</button><button type="button" data-command="formatBlock" data-value="h2">标题</button><button type="button" data-command="formatBlock" data-value="p">正文</button></span><span class="writing-tool-group"><button type="button" data-command="insertUnorderedList">列表</button><button type="button" data-command="insertOrderedList">编号</button><button type="button" data-command="formatBlock" data-value="blockquote">引用</button><button type="button" data-link>链接</button><button type="button" data-image>插图</button><button type="button" data-document>文档</button></span><span class="writing-tool-group writing-view-tools"><button type="button" data-command="undo" title="撤销（Ctrl / ⌘ + Z）">↶<span class="sr-only">撤销</span></button><button type="button" data-command="redo" title="重做">↷<span class="sr-only">重做</span></button><button type="button" data-writing-preview aria-pressed="false">预览</button><button type="button" data-writing-focus aria-pressed="false">专注</button></span></div><div class="writing-link-panel" role="group" aria-label="插入文字链接" hidden><label>链接地址<input class="field" type="url" data-link-address disabled placeholder="https://example.com" aria-label="链接地址"></label><div><button type="button" data-apply-link>插入链接</button><button type="button" data-cancel-link>取消</button></div><p data-link-error role="alert"></p></div><div class="writing-page document-body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="正文编辑区" data-placeholder="从这一刻的想法开始，慢慢写。" spellcheck="false"></div><div class="writing-preview document-body" aria-label="正文预览" hidden></div><div class="writing-footnote"><span data-writing-count>0 字</span><span>Ctrl / ⌘ + S 保存草稿</span></div><details class="writing-extras" ${initial.sourceUrl || initial.attachments?.length ? 'open' : ''}><summary>关联链接与附件 <span>选填</span></summary><label>关联链接<input class="field writing-source" type="url" placeholder="https://…" value="${escape(initial.sourceUrl)}"></label><div class="writing-attachments"></div><small>图片可裁剪；文档支持 PDF、Word、TXT、Markdown、ODT，单个最多 10 MB。</small></details><input type="file" class="writing-image-file" accept="image/png,image/jpeg,image/webp" multiple hidden><input type="file" class="writing-document-file" accept=".pdf,.doc,.docx,.txt,.md,.odt" multiple hidden><p class="writing-status" role="status" aria-live="polite"></p><p class="writing-error" role="alert"></p>`;
+    if (textarea.parentElement.tagName === 'LABEL') textarea.parentElement.after(container);
+    else textarea.after(container);
+    textarea.hidden = true; textarea.required = false;
     const page = container.querySelector('.writing-page'), source = container.querySelector('.writing-source');
     page.innerHTML = initial.document ? renderNodes(initial.document) : `<p>${escape(textarea.value).replace(/\n/g,'<br>')}</p>`;
-    const model = {attachments:initial.attachments || [], page, key, busy:false, range:null, changed:false, completed:false};
+    const model = {attachments:initial.attachments || [], page, key, busy:false, range:null, changed:false, completed:false, composing:false, pending:false, preview:false};
+    let localTimer;
     form._writing = model;
     const error = message => { container.querySelector('.writing-error').textContent = message; };
     const status = message => { container.querySelector('.writing-status').textContent = message; };
-    const collect = () => ({ document:serialize(page), sourceUrl:source.value, attachments:[...model.attachments] });
+    const collect = () => {
+      textarea.value = model.preview ? model.previewText : page.innerText;
+      return {content:textarea.value, document:serialize(page), sourceUrl:source.value, attachments:[...model.attachments]};
+    };
     function stash() {
+      clearTimeout(localTimer); model.pending = false;
       if (model.completed) return;
+      collect();
       const fields = {};
       for (const field of form.elements) if (field.name && !['password','file','hidden'].includes(field.type) && !/password/i.test(field.name)) fields[field.name] = field.value;
-      textarea.value = page.innerText;
       fields.content = textarea.value;
       const ok = local.set(model.key,{...collect(),fields,...(model.draftId ? {draftId:model.draftId} : {}),updatedAt:new Date().toISOString()});
       status(ok ? '已保存到当前浏览器' : '浏览器无法保存草稿，请手动保存或保持页面打开');
       model.changed = true; onChange();
     }
+    function schedule(event) {
+      if (event?.target.closest('.writing-link-panel')) return;
+      model.changed = true; model.pending = true; clearTimeout(localTimer);
+      if (!model.composing && !event?.isComposing) localTimer = setTimeout(stash, 250);
+      updateCount();
+    }
+    function updateCount() {
+      const count = (model.preview ? model.previewText : page.textContent).trim().length;
+      const meter = container.querySelector('[data-writing-count]');
+      meter.textContent = textarea.maxLength > 0 ? `${count} / ${textarea.maxLength} 字` : `${count} 字`;
+      meter.classList.toggle('is-near-limit', textarea.maxLength > 0 && count >= textarea.maxLength * .9);
+      page.dataset.empty = String(!count && !page.querySelector('img'));
+    }
     model.collect = collect; model.stash = stash; model.status = status; model.error = error;
-    function remember() { const sel = getSelection(); if (sel?.rangeCount && page.contains(sel.anchorNode)) model.range = sel.getRangeAt(0).cloneRange(); }
+    model.flush = () => { if (model.pending) stash(); };
+    model.dispose = () => clearTimeout(localTimer);
+    function remember() {
+      const sel = getSelection();
+      if (sel?.rangeCount && page.contains(sel.anchorNode)) {
+        model.range = sel.getRangeAt(0).cloneRange();
+        for (const button of container.querySelectorAll('[data-command="bold"], [data-command="italic"]')) button.setAttribute('aria-pressed', String(document.queryCommandState(button.dataset.command)));
+      }
+    }
     function restore() { page.focus(); const sel = getSelection(); if (model.range && page.contains(model.range.startContainer)) { sel.removeAllRanges(); sel.addRange(model.range); } else { const r = document.createRange(); r.selectNodeContents(page); r.collapse(false); sel.removeAllRanges(); sel.addRange(r); } }
+    model.remember = remember; model.restore = restore;
     function insert(html) { restore(); document.execCommand('insertHTML',false,html); remember(); stash(); }
     function attachmentList() { container.querySelector('.writing-attachments').innerHTML = model.attachments.map((id,i) => `<div><a href="/api/documents/${escape(id)}" target="_blank" rel="noopener">📎 ${escape(files.get(id)?.name || `文档 ${i+1}`)}</a><button type="button" data-remove-file="${escape(id)}" aria-label="移除附件">移除</button></div>`).join(''); }
     attachmentList();
     page.addEventListener('keyup',remember); page.addEventListener('mouseup',remember); page.addEventListener('focusout',remember);
-    form.addEventListener('input',stash);
+    form.addEventListener('input',schedule);
+    form.addEventListener('compositionstart', event => { if (event.target.closest('.writing-link-panel')) return; model.composing = true; clearTimeout(localTimer); });
+    form.addEventListener('compositionend', event => { model.composing = false; schedule(event); });
+    form.addEventListener('keydown', event => {
+      if (event.isComposing || model.composing || event.keyCode === 229) return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        if (model.busy || model.publishing) return;
+        model.flush();
+        if (active?.form === form) active.save().catch(problem => error(problem.message));
+        else stash();
+      }
+    });
+    const linkPanel = container.querySelector('.writing-link-panel');
+    const linkField = container.querySelector('[data-link-address]');
+    function closeLink() { linkPanel.hidden = true; linkField.disabled = true; linkField.value = ''; restore(); }
+    function applyLink() {
+      const href = url(linkField.value.trim());
+      if (!href) { container.querySelector('[data-link-error]').textContent = '请填写完整的 http 或 https 链接'; linkField.focus(); return; }
+      closeLink();
+      if (getSelection().isCollapsed) insert(`<a href="${escape(href)}">${escape(href)}</a>`);
+      else { document.execCommand('createLink',false,href); remember(); stash(); }
+    }
+    linkField.addEventListener('keydown', event => {
+      if (event.isComposing) return;
+      if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); applyLink(); }
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeLink(); }
+    });
     container.querySelector('.writing-toolbar').addEventListener('mousedown',e => { if (e.target.closest('button')) e.preventDefault(); });
     container.addEventListener('click', e => {
       const button = e.target.closest('button'); if (!button || model.busy) return;
       error('');
       if (button.dataset.command) { restore(); document.execCommand(button.dataset.command,false,button.dataset.value || null); remember(); stash(); }
-      if (button.hasAttribute('data-link')) { remember(); const href = prompt('请输入完整的 http 或 https 链接'); if (href == null) return; if (!url(href)) return error('请填写有效的 http 或 https 链接'); restore(); if (getSelection().isCollapsed) insert(`<a href="${escape(url(href))}">${escape(href)}</a>`); else { document.execCommand('createLink',false,url(href)); stash(); } }
+      if (button.hasAttribute('data-link')) { remember(); linkPanel.hidden = false; linkField.disabled = false; container.querySelector('[data-link-error]').textContent = ''; linkField.value = ''; linkField.focus(); }
+      if (button.hasAttribute('data-apply-link')) applyLink();
+      if (button.hasAttribute('data-cancel-link')) closeLink();
+      if (button.hasAttribute('data-writing-preview')) {
+        model.flush(); model.preview = !model.preview;
+        if (model.preview) {
+          model.previewText = page.innerText;
+          container.querySelector('.writing-preview').innerHTML = render({document:serialize(page)});
+        }
+        page.hidden = model.preview; container.querySelector('.writing-preview').hidden = !model.preview;
+        button.setAttribute('aria-pressed', String(model.preview)); button.textContent = model.preview ? '继续编辑' : '预览';
+        for (const tool of container.querySelectorAll('[data-command], [data-link], [data-image], [data-document]')) tool.disabled = model.preview;
+        linkPanel.hidden = true; linkField.disabled = true; linkField.value = '';
+        if (!model.preview) restore();
+      }
+      if (button.hasAttribute('data-writing-focus')) {
+        const dialog = form.closest('dialog');
+        if (dialog) { const focused = dialog.classList.toggle('is-writing-focused'); button.setAttribute('aria-pressed', String(focused)); button.textContent = focused ? '退出专注' : '专注'; }
+      }
       if (button.hasAttribute('data-image')) { remember(); container.querySelector('.writing-image-file').click(); }
-      if (button.hasAttribute('data-document')) container.querySelector('.writing-document-file').click();
+      if (button.hasAttribute('data-document')) { remember(); container.querySelector('.writing-document-file').click(); }
       if (button.dataset.removeFile) { model.attachments = model.attachments.filter(id => id !== button.dataset.removeFile); attachmentList(); stash(); }
     });
     async function upload(selected, image) {
-      if (model.busy) return;
+      if (model.busy || model.publishing || model.completed) return;
       model.busy = true; error(''); status('正在处理文件，请稍候…');
       let changed = false;
       const submits = [...form.querySelectorAll('[type="submit"], [data-save-draft]')];
@@ -144,7 +218,19 @@
       if (html) { const parsed = new DOMParser().parseFromString(html,'text/html'); insert(renderNodes(serialize(parsed.body))); }
       else insert(escape(e.clipboardData.getData('text/plain')).replace(/\n/g,'<br>'));
     });
-    page.addEventListener('drop',e => { e.preventDefault(); if (e.dataTransfer.files.length) { remember(); const list=[...e.dataTransfer.files]; upload(list,list.every(f=>f.type.startsWith('image/'))); } });
+    page.addEventListener('dragover',event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); });
+    page.addEventListener('drop',async e => {
+      e.preventDefault();
+      if (model.busy || model.publishing || model.completed) return;
+      if (e.dataTransfer.files.length) {
+        remember(); const list=[...e.dataTransfer.files];
+        const images=list.filter(file=>file.type.startsWith('image/')), documents=list.filter(file=>!file.type.startsWith('image/'));
+        if (images.length) await upload(images,true);
+        if (form.isConnected && documents.length) await upload(documents,false);
+      }
+    });
+    source.addEventListener('change', () => model.flush());
+    updateCount();
     return model;
   }
   const draftLabels = {life:'生活日记', learning:'学习手记', work:'工作记录', article:'个人文章', update:'更新日志'};
@@ -279,7 +365,7 @@
     const save = () => {
       clearTimeout(timer);
       chain = chain.catch(()=>{}).then(async () => {
-        if (model.completed || model.busy || !form.isConnected) return;
+        if (model.completed || model.busy || model.composing || !form.isConnected) return;
         if (conflict) throw new Error('草稿已在其他窗口更新，请保留本地内容并重新打开草稿');
         const fields=collect(), fingerprint=JSON.stringify(fields);
         if (fingerprint === savedFingerprint) return;
@@ -308,24 +394,38 @@
     form.querySelector('[data-save-draft]').onclick = () => save().then(()=>context.toast('草稿已保存')).catch(e=>model.error(e.message));
     form.querySelector('[data-open-drafts]').onclick = () => drafts({type,section}, context);
     form.addEventListener('submit',async e => {
-      e.preventDefault(); e.stopPropagation(); if(model.busy)return;
+      e.preventDefault(); e.stopPropagation(); if(model.busy || model.publishing || form.querySelector('[type="submit"]').disabled || model.composing)return;
+      const previousFocus = document.activeElement;
+      model.remember();
       const button=form.querySelector('[type="submit"]'); button.disabled=true;
+      const controls = [...form.querySelectorAll('input, textarea, button')].map(field => ({field, disabled:field.disabled, readOnly:field.readOnly}));
+      model.publishing = true;
+      for (const {field} of controls) { if (field.tagName === 'BUTTON') field.disabled = true; else field.readOnly = true; }
+      model.page.contentEditable = 'false';
       try {
+        model.flush();
         await save();
         const result=await api(draftUrl(scope, id, '/publish'),'POST',{revision});
-        model.completed=true; local.remove(model.key); forgetDraft(id,draft?.postId || post?.id); active=null;
+        model.completed=true; model.dispose(); local.remove(model.key); forgetDraft(id,draft?.postId || post?.id); active=null;
         await context.published(result); context.toast('已发布，草稿已移出草稿箱');
-      } catch(problem) { model.error(problem.message); button.disabled=false; }
+      } catch(problem) {
+        model.error(problem.message); model.publishing = false;
+        for (const {field, disabled, readOnly} of controls) { field.disabled = disabled; if (readOnly !== undefined) field.readOnly = readOnly; }
+        model.page.contentEditable = 'true'; button.disabled=false;
+        if (previousFocus === model.page || model.page.contains(previousFocus)) model.restore();
+        else previousFocus?.focus({preventScroll:true});
+      }
     });
     if (recovered) { model.status('已恢复当前浏览器中尚未发布的内容'); timer=setTimeout(()=>save().catch(()=>{}),1200); }
     form.elements.title.focus();
   }
   async function beforeClose() {
     if (!active) return true;
-    if (active.model.busy) { active.model.error('文件正在上传，请等待上传结束'); return false; }
+    if (active.model.busy || active.model.publishing) { active.model.error(active.model.publishing ? '正在发布，请稍候…' : '文件正在上传，请等待上传结束'); return false; }
     const {model,save}=active;
+    model.flush();
     if (model.completed) {active=null;return true;}
-    try { if(model.changed)await save(); active=null;return true; }
+    try { if(model.changed)await save(); model.dispose(); active=null;return true; }
     catch { model.error('服务器保存失败，内容仍保留在当前浏览器，请重试保存'); return false; }
   }
   async function drafts(options, context) {
@@ -349,11 +449,20 @@
       }
     }
   }
-  function values(form) { return form._writing ? form._writing.collect() : {}; }
-  function completed(form) { if(form._writing){ form._writing.completed=true;local.remove(form._writing.key); } }
+  function values(form) {
+    if (!form._writing) return {};
+    form._writing.flush();
+    const result = form._writing.collect(), limit = form.querySelector('textarea[name="content"]').maxLength;
+    if (limit > 0 && result.content.length > limit) throw new Error(`正文最多 ${limit} 个字符，请精简后再提交；草稿已保留。`);
+    return result;
+  }
+  function completed(form) { if(form._writing){ form._writing.completed=true;form._writing.dispose();local.remove(form._writing.key); } }
   const observer=new MutationObserver(enhanceComments);
   observer.observe(document.documentElement,{childList:true,subtree:true});
-  window.addEventListener('beforeunload',e=>{if(active?.model.busy){e.preventDefault();e.returnValue='';}});
+  window.addEventListener('beforeunload',e=>{
+    for (const form of document.querySelectorAll('form')) form._writing?.flush();
+    if(active?.model.busy || active?.model.publishing){e.preventDefault();e.returnValue='';}
+  });
   window.BlogWriter={open,drafts,beforeClose,isActive:()=>Boolean(active),render,values,completed,enhanceComments,renderNodes};
   api('/api/documents/metadata').then(list=>list.forEach(file=>files.set(file.id,file))).catch(()=>{});
 })();

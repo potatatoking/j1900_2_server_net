@@ -1351,11 +1351,11 @@ function openModal(html, options = {}) {
   const wasOpen = modal.open;
   stopModalExit(); stopConversationEntrance(); stopBookAnimations(); activeTopicId = ''; activeBookId = '';
   modal.removeAttribute('aria-labelledby');
-  const update = () => { modalContent.innerHTML = '<p id="modal-status" class="modal-status" role="status" aria-live="polite" hidden></p>' + html; };
+  const update = () => { modal.classList.remove('is-writing-focused'); modalContent.innerHTML = '<p id="modal-status" class="modal-status" role="status" aria-live="polite" hidden></p>' + html; };
   if (wasOpen) updateContent(modalContent, update);
   else { update(); modal.showModal(); if (options.animate !== false) animateConversationEntrance(); }
 }
-function closeModal() { stopModalExit(); stopConversationEntrance(); stopBookAnimations(); activeTopicId = ''; activeBookId = ''; modal.close(); modalContent.innerHTML = ''; }
+function closeModal() { modal.classList.remove('is-writing-focused'); stopModalExit(); stopConversationEntrance(); stopBookAnimations(); activeTopicId = ''; activeBookId = ''; modal.close(); modalContent.innerHTML = ''; }
 function loginForm() {
   return `<form id="login-form"><label for="password">管理员密码</label><input class="field" type="password" id="password" name="password" required autocomplete="current-password" aria-describedby="login-error"><p id="login-error" role="alert" class="login-error" hidden></p><button class="btn" type="submit">进入管理后台</button></form>${!state.loginEnabled ? '<p class="status">请先在服务器设置 BLOG_ADMIN_PASSWORD。</p>' : ''}`;
 }
