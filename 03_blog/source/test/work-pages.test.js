@@ -7,7 +7,7 @@ async function setup() {
   const handlers = {};
   const node = { innerHTML: '', open: false, addEventListener() {}, setAttribute() {}, removeAttribute() {}, focus() {}, showModal() { this.open = true; }, classList: { add() {}, remove() {} } };
   const context = vm.createContext({ document: { querySelector: () => node, getElementById: () => node, addEventListener(type, callback) { (handlers[type] ??= []).push(callback); } }, location: { protocol: 'file:', pathname: '/', hash: '#work' }, window: { addEventListener() {} }, URL, URLSearchParams, setTimeout: () => 0, clearTimeout() {}, FormData: class { constructor(form) { this.values = form.values; } entries() { return Object.entries(this.values); } } });
-  for (const file of ['quotes.js', 'projects.js', 'app.js']) vm.runInContext((await fs.readFile(new URL(`../public/${file}`, import.meta.url), 'utf8')).replace(/\nload\(\);\s*$/, ''), context);
+  for (const file of ['quotes.js', 'projects.js', 'moods.js', 'app.js']) vm.runInContext((await fs.readFile(new URL(`../public/${file}`, import.meta.url), 'utf8')).replace(/\nload\(\);\s*$/, ''), context);
   const run = code => vm.runInContext(code, context);
   run(`Object.assign(state, previewData);state.posts=[
     {id:'learn',type:'study',section:'learning',title:'学习独有词',content:'学习正文',createdAt:'2025-01-01T00:00:00Z'},

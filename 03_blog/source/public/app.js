@@ -43,6 +43,10 @@ function searchItems() {
   for (const project of state.projects || []) items.push({ page: 'work', id: `project-${project.id}`, category: project.status === 'completed' ? '已完成的项目' : '进行中的项目', title: project.title, detail: project.description, words: [project.title, project.description, project.url, project.status === 'completed' ? '已完成' : '进行中'].join(' ') });
   for (const problem of state.activity?.luogu?.solved || []) items.push({ page: 'study', id: `solved-${problem.pid}`, category: '洛谷已解题', title: `${problem.pid} · ${problem.title}`, detail: problem.date || '日期待补', words: [problem.pid, problem.title, problem.date].join(' ') });
   for (const day of state.activity?.github?.daily || []) items.push({ page: 'work', id: `commit-${day.date}`, category: 'GitHub 提交', title: `${day.date} · ${day.total} 次提交`, detail: `公开 ${day.public} 次 · 私密 ${day.private} 次`, words: [day.date, 'GitHub 提交', `公开 ${day.public}`, `私密 ${day.private}`].join(' ') });
+  for (const entry of state.moods) {
+    const label = moodInfo(entry.mood)?.[2] || entry.mood;
+    items.push({ page: 'moods', id: `mood-${entry.date}`, category: '心情手记', title: `${entry.date} · ${label}`, detail: entry.note || label, words: [entry.date, label, entry.note].join(' ') });
+  }
   const profile = state.profile;
   items.push({ page: 'about', id: 'profile', category: '关于我', title: profile.name, detail: profile.intro, words: [profile.name, profile.handle, profile.intro, profile.bio, profile.location, profile.interests, ...hobbyItems(profile).map(item => item.detail), profile.email, profile.phone, profile.qq, profile.wechat, profile.github, profile.birthday, profile.workExperience, profile.education, ...educationStages.map(([key]) => profile[key])].join(' ') });
   return items;
@@ -56,7 +60,7 @@ function searchResults(query) {
 }
 function searchPanel() {
   const page = route();
-  const scope = { home: ['检索小站内容', '搜索动态、个人资料和留言…'], life: ['检索生活日记', '搜索生活日记…'], study: ['检索学习手记', '搜索学习笔记、书籍和刷题记录…'], work: ['检索工作记录', '搜索工作记录和项目…'], articles: ['检索个人文章', '搜索文章标题、想法和标签…'], about: ['检索关于我', '搜索个人资料…'], talk: ['检索留言角', '搜索留言和回复…'], friends: ['检索友链花园', '搜索站点名称和简介…'] }[page];
+  const scope = { home: ['检索小站内容', '搜索动态、个人资料和留言…'], life: ['检索生活日记', '搜索生活日记…'], study: ['检索学习手记', '搜索学习笔记、书籍和刷题记录…'], work: ['检索工作记录', '搜索工作记录和项目…'], articles: ['检索个人文章', '搜索文章标题、想法和标签…'], about: ['检索关于我', '搜索个人资料…'], talk: ['检索留言角', '搜索留言和回复…'], friends: ['检索友链花园', '搜索站点名称和简介…'], moods: ['检索心情手记', '搜索心情、日期和那天的小事…'] }[page];
   return `<section class="search-panel" aria-label="${scope[0]}"><label for="site-search">${scope[0]}</label><div class="search-field"><span aria-hidden="true">⌕</span><input id="site-search" type="search" placeholder="${scope[1]}" value="${esc(state.searchQuery)}" autocomplete="off"></div><div class="search-results" id="search-results" aria-live="polite">${searchResults(state.searchQuery)}</div></section>`;
 }
 function focusHashTarget() {
@@ -119,7 +123,7 @@ async function load() {
 function postPage(post) { return post.type === 'update' ? 'work' : post.type === 'article' ? 'articles' : post.type === 'study' ? studySection(post) === 'work' ? 'work' : 'study' : post.type; }
 function route() {
   const name = location.hash.replace('#', '').split('?')[0];
-  const page = ['home','life','study','work','articles','about','talk','friends'].includes(name) ? name : ({ '/friends': 'friends', '/study': 'study', '/work': 'work', '/articles': 'articles' })[location.pathname] || 'home';
+  const page = ['home','life','study','work','articles','about','talk','friends','moods'].includes(name) ? name : ({ '/friends': 'friends', '/study': 'study', '/work': 'work', '/articles': 'articles' })[location.pathname] || 'home';
   if (['study', 'work', 'articles'].includes(page)) {
     const id = new URLSearchParams(location.hash.split('?')[1] || '').get('item');
     if (id === 'study-work') return 'work';
@@ -146,9 +150,9 @@ function render() {
     document.title = '站长登录 | 个人记事簿';
     return;
   }
-  app.innerHTML = ({ home, life: () => postsPage('life'), study: () => postsPage('study'), work: workPage, articles: articlesPage, about, talk, friends: friendsPage })[page]();
+  app.innerHTML = ({ home, life: () => postsPage('life'), study: () => postsPage('study'), work: workPage, articles: articlesPage, about, talk, friends: friendsPage, moods: moodsPage })[page]();
   if (['study', 'work'].includes(page) && typeof positionActivityMaps === 'function') positionActivityMaps();
-  document.title = `${({home:'首页',life:'生活日记',study:'学习手记',work:'工作记录',articles:'个人文章',about:'关于我',talk:'留言角',friends:'友链花园'})[page]} | ${siteName}`;
+  document.title = `${({home:'首页',life:'生活日记',study:'学习手记',work:'工作记录',articles:'个人文章',about:'关于我',talk:'留言角',friends:'友链花园',moods:'心情手记'})[page]} | ${siteName}`;
   focusHashTarget();
   revealSections();
 }
@@ -230,7 +234,7 @@ function changePage() {
     if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
   };
   if (!fromChapter && (fromFan || (!adminMode && differentPage && page !== 'home'))) return blurPageTransition(commit);
-  return paperTransition(commit, ({ home: '回到故事的起点', life: '生活日记', study: '学习手记', work: '工作记录', articles: '个人文章', about: '关于我', talk: '留言角', friends: '友链花园' })[page], page === 'home', differentPage);
+  return paperTransition(commit, ({ home: '回到故事的起点', life: '生活日记', study: '学习手记', work: '工作记录', articles: '个人文章', about: '关于我', talk: '留言角', friends: '友链花园', moods: '心情手记' })[page], page === 'home', differentPage);
 }
 let revealObserver;
 function revealSections() {
@@ -350,6 +354,12 @@ document.addEventListener('click', event => {
 });
 document.addEventListener('error', event => {
   if (event.target.matches?.('[data-friend-avatar]')) { event.target.hidden = true; event.target.nextElementSibling.hidden = false; }
+  if (event.target.matches?.('[data-book-cover-img]')) {
+    event.target.hidden = true;
+    event.target.closest('.library-cover')?.classList.remove('has-custom-cover');
+    const detailCover = event.target.closest('.reading-detail-cover');
+    if (detailCover) detailCover.hidden = true;
+  }
 }, true);
 
 function sectionHead(title, subtitle, link, label) { return `<div class="section-head"><div><div class="eyebrow">✦ ${esc(subtitle)}</div><h2>${esc(title)}</h2></div>${link ? `<a href="#${link}">${esc(label)} →</a>` : ''}</div>`; }
@@ -369,10 +379,6 @@ const homeMoods = [
 ];
 const moodInfo = key => homeMoods.find(item => item[0] === key);
 const localDay = () => dateKey(new Date());
-function moodHistory() {
-  const entries = state.moods.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 7);
-  return `<section class="mood-history" aria-labelledby="mood-history-title"><div class="mood-history-heading"><div><span class="journal-kicker">A LITTLE MOOD JOURNAL</span><h2 id="mood-history-title">心情手记</h2></div><span>最近的心情，慢慢收藏</span></div><div class="mood-history-list">${entries.length ? entries.map(entry => { const mood = moodInfo(entry.mood); return `<article class="mood-history-item"><time datetime="${esc(entry.date)}">${esc(entry.date)}</time><strong><span aria-hidden="true">${mood?.[1] || '✧'}</span> ${esc(mood?.[2] || entry.mood)}</strong>${entry.note ? `<p>${esc(entry.note)}</p>` : ''}${state.admin ? `<button type="button" data-action="edit-mood" data-date="${esc(entry.date)}" aria-label="编辑 ${esc(entry.date)} 的心情">编辑</button>` : ''}</article>`; }).join('') : '<p class="mood-history-empty">土豆还没有写下心情，等一页新的记录。</p>'}</div></section>`;
-}
 const homeArtworks = [
   ['monet-entry.webp', '借鉴莫奈《睡莲》构图绘制的粉紫色池塘', '借鉴莫奈《睡莲》：没有地平线的池面，映着睡莲与天光。'],
   ['monet-study.webp', '借鉴莫奈《鲁昂大教堂，西立面》构图绘制的建筑', '借鉴莫奈《鲁昂大教堂，西立面》：建筑立面在变化的光线中呈现不同色彩。'],
@@ -747,28 +753,356 @@ function readingPlanCard() {
   const progressBar = `<div class="reading-progress-label"><span>${hasBook ? '阅读进度' : '等待翻开第一页'}</span><strong>${progress}%</strong></div><div class="reading-wave-track" role="progressbar" aria-label="阅读进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><div class="reading-wave-idle">${wave}</div><div class="reading-wave-fill" style="width:${progress}%">${wave}${wave}</div></div>`;
   return `<div class="study-companion study-companion-compact"><button class="study-runner" type="button" aria-label="和五条悟一起为阅读加油"><img src="./assets/study-runner.png" width="1415" height="1111" alt="在阅读计划旁边奔跑的五条悟"></button><aside id="reading-plan" class="side-note paper-card reading-plan-card" aria-labelledby="reading-plan-title"><div class="reading-plan-heading"><span class="emoji" aria-hidden="true">📚</span><div><span class="study-kicker">READING PLAN</span><h3 id="reading-plan-title">阅读计划</h3></div></div>${hasBook ? `<p class="reading-book">《${esc(plan.book)}》</p>${plan.author ? `<p class="reading-author">${esc(plan.author)} 著</p>` : ''}${plan.goal ? `<p class="reading-goal"><span>目标</span>${esc(plan.goal)}</p>` : ''}${progressBar}<div class="reading-reflection"><h4>阅读心得</h4><p>${esc(plan.note || "读到的触动，慢慢记在这里。")}</p><button type="button" class="quiet-button" data-action="open-reading-book" data-id="current">查看阅读日志 · ${(plan.logs || []).length} 条 ↗</button></div>` : `<p class="reading-empty">还没有设定阅读计划。下一本想读的书，从这里开始。</p>${progressBar}`}${state.admin ? '<button class="quiet-button reading-edit" type="button" data-action="edit-reading-plan">✎ 编辑计划</button>' : ''}<span class="runner-hint" role="status">点点他，给阅读计划加点动力 ↗</span></aside></div>`;
 }
+function safeBookCover(value, allowData = false) {
+  const src = String(value || '').trim();
+  const pattern = allowData ? /^(https?:\/\/|\/assets\/uploads\/|data:image\/)/ : /^(https?:\/\/|\/assets\/uploads\/)/;
+  return pattern.test(src) ? src : '';
+}
+function splitTextPages(text = '', limit = 240) {
+  const cleanText = String(text || '').trim();
+  if (!cleanText) return [];
+  const pages = [];
+  let current = '';
+  let currentLen = 0;
+  for (const para of cleanText.split(/\n+/)) {
+    const points = Array.from(para);
+    const parts = points.length > limit
+      ? Array.from({ length: Math.ceil(points.length / limit) }, (_, idx) => points.slice(idx * limit, (idx + 1) * limit).join(''))
+      : [para];
+    for (const part of parts) {
+      const partLen = Array.from(part).length;
+      if (current && currentLen + partLen + 1 > limit) {
+        pages.push(current);
+        current = part;
+        currentLen = partLen;
+      } else {
+        current = current ? `${current}\n${part}` : part;
+        currentLen += (currentLen ? 1 : 0) + partLen;
+      }
+    }
+  }
+  if (current) pages.push(current);
+  return pages;
+}
+function readingLogPages(logs = []) {
+  const ordered = [...logs].reverse();
+  if (!ordered.length) return [[]];
+  const entries = [];
+  for (const log of ordered) {
+    const chunks = splitTextPages(log.note || '', 180);
+    if (chunks.length <= 1) entries.push(log);
+    else chunks.forEach((chunk, index) => entries.push({
+      ...log,
+      note: chunk,
+      continuation: index > 0,
+      partLabel: `${index + 1}/${chunks.length}`,
+      showEdit: index === 0
+    }));
+  }
+  const pages = [];
+  let current = [];
+  let chars = 0;
+  for (const entry of entries) {
+    const noteLen = Array.from(String(entry.note || '')).length;
+    const cost = 45 + noteLen;
+    if (current.length && (current.length >= 2 || chars + cost > 220)) {
+      pages.push(current);
+      current = [];
+      chars = 0;
+    }
+    current.push(entry);
+    chars += cost;
+  }
+  if (current.length) pages.push(current);
+  return pages;
+}
+function readingReflectionPages(text = '') {
+  const pages = splitTextPages(text, 240);
+  return pages.length ? pages : ['还没有写下心得。'];
+}
+function readingBookSpreads(book, id) {
+  const notePages = readingReflectionPages(book.note);
+  const logPages = readingLogPages(book.logs || []);
+  const pages = [{ kind: 'title', text: notePages[0], showGoal: notePages.length === 1 }];
+  for (let i = 1; i < notePages.length; i++) {
+    pages.push({ kind: 'note', text: notePages[i], index: i + 1, total: notePages.length, showGoal: i === notePages.length - 1 });
+  }
+  if (book.logs?.length) {
+    logPages.forEach((items, index) => pages.push({ kind: 'logs', items, first: index === 0 }));
+  } else {
+    pages.push({ kind: 'logs', items: [], first: true });
+  }
+  if (pages.length % 2 === 1) pages.push({ kind: 'colophon' });
+  const totalPages = pages.length;
+  const spreads = [];
+  for (let i = 0; i < totalPages; i += 2) {
+    spreads.push({ left: pages[i], right: pages[i + 1], leftNum: i + 1, rightNum: i + 2, totalPages, id });
+  }
+  return spreads;
+}
+function renderBookPageInner(page, book, id, pageNum, totalPages, side, spreadIndex, totalSpreads) {
+  const cover = id === 'current' ? '' : safeBookCover(book.cover);
+  const bookId = id === 'current' ? '' : id;
+  let body = '';
+  if (page.kind === 'title') {
+    body = `<div class="book-page-ribbon" aria-hidden="true"></div><div class="reading-detail-head">${cover ? `<div class="reading-detail-cover"><img src="${esc(cover)}" alt="《${esc(book.book)}》封面" referrerpolicy="no-referrer" data-book-cover-img></div>` : ''}<div class="reading-detail-meta"><span class="journal-kicker">A BOOK, A JOURNEY</span><h2>${esc(book.book)}</h2><p class="reading-detail-byline">${esc(book.author || '作者未填写')} · ${id === 'current' ? `${Number(book.progress) || 0}% 已读` : book.completedAt ? `${date(book.completedAt)} 读完` : '已读完 · 日期未记录'}</p>${state.admin ? `<button class="quiet-button" data-action="${id === 'current' ? 'edit-reading-plan' : 'edit-reading-book'}" data-id="${esc(id)}">✎ 编辑${id === 'current' ? '阅读计划' : '书籍与封面'}</button>` : ''}</div></div><div class="reading-detail-reflection"><h3>阅读心得</h3><p class="book-reflection-text">${esc(page.text)}</p>${page.showGoal && book.goal ? `<small>阅读目标 · ${esc(book.goal)}</small>` : ''}</div>`;
+  } else if (page.kind === 'note') {
+    body = `<div class="book-page-head-lite"><span class="journal-kicker">REFLECTIONS · 续</span><h3>阅读心得（${page.index}/${page.total}）</h3></div><div class="reading-detail-reflection book-reflection-cont"><p class="book-reflection-text">${esc(page.text)}</p>${page.showGoal && book.goal ? `<small>阅读目标 · ${esc(book.goal)}</small>` : ''}</div>`;
+  } else if (page.kind === 'logs') {
+    body = `<h3 class="reading-log-heading">${page.first ? '阅读更新日志' : '阅读更新日志 · 续'} <small>${(book.logs || []).length} 次记录</small></h3><div class="book-log-stage">${readingLogList(page.items, bookId)}</div>`;
+  } else {
+    body = `<div class="book-colophon"><span class="book-colophon-mark" aria-hidden="true">✳</span><span class="journal-kicker">FIN · THE LAST PAGE</span><h3>《${esc(book.book)}》</h3><p>${book.completedAt ? `${date(book.completedAt)} 读完` : id === 'current' ? `当前进度 ${Number(book.progress) || 0}%` : '已收录进历史书库'} · 共 ${(book.logs || []).length} 次阅读记录</p>${book.goal ? `<small>阅读目标 · ${esc(book.goal)}</small>` : ''}<button type="button" class="book-turn-btn book-turn-rewind" data-action="book-first-spread">↺ 回到扉页</button></div>`;
+  }
+  const folio = `<span class="book-folio">— ${String(pageNum).padStart(2, '0')} / ${String(totalPages).padStart(2, '0')} —</span>`;
+  const prevBtn = `<button type="button" class="book-turn-btn book-turn-prev" data-action="book-prev-spread" ${spreadIndex <= 0 ? 'disabled' : ''} aria-label="翻到上一页"><span class="book-turn-curl" aria-hidden="true"></span><span class="book-turn-label">上一页</span></button>`;
+  const nextBtn = `<button type="button" class="book-turn-btn book-turn-next" data-action="book-next-spread" ${spreadIndex >= totalSpreads - 1 ? 'disabled' : ''} aria-label="翻到下一页"><span class="book-turn-label">下一页</span><span class="book-turn-curl" aria-hidden="true"></span></button>`;
+  const footer = side === 'left'
+    ? `<div class="book-page-footer">${folio}</div>${prevBtn}`
+    : `<div class="book-page-footer">${folio}</div>${nextBtn}`;
+  return `<div class="book-page-body">${body}</div>${footer}`;
+}
+let activeBookId = '';
+let bookEntrance = null;
+let bookPageFlip = null;
+function stopBookPageFlip() {
+  if (!bookPageFlip) return;
+  const active = bookPageFlip;
+  bookPageFlip = null;
+  active.commitFinal?.();
+  active.animation?.cancel?.();
+  if (active.leaf) { active.leaf.hidden = true; active.leaf.innerHTML = ''; }
+}
+function stopBookAnimations() {
+  bookEntrance?.cover?.cancel?.();
+  bookEntrance?.left?.cancel?.();
+  bookEntrance?.modal?.cancel?.();
+  bookEntrance = null;
+  stopBookPageFlip();
+  modal.classList.remove('book-entering');
+}
+function animateBookEntrance(sourceRect) {
+  if (!modal.animate || !modal.querySelector || motionReduced()) return;
+  stopBookAnimations();
+  const flap = modal.querySelector('.book-open-cover');
+  const leftPage = modal.querySelector('.book-page-left');
+  const destination = modal.getBoundingClientRect();
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  const x = sourceRect ? clamp(sourceRect.left + sourceRect.width / 2 - destination.left - destination.width / 2, -280, 280) : 0;
+  const y = sourceRect ? clamp(sourceRect.top + sourceRect.height / 2 - destination.top - destination.height / 2, -220, 220) : 28;
+  const sx = sourceRect && destination.width ? clamp(sourceRect.width / destination.width, 0.25, 0.72) : 0.92;
+  const sy = sourceRect && destination.height ? clamp(sourceRect.height / destination.height, 0.32, 0.8) : 0.92;
+  modal.classList.add('book-entering');
+  const modalAnim = modal.animate([
+    { opacity: 0.45, transform: `translate(${x}px, ${y}px) scale(${sx}, ${sy}) rotate(-5deg)` },
+    { opacity: 1, transform: `translate(${x * 0.14}px, ${y * 0.14 - 16}px) scale(0.94) rotate(1deg)`, offset: 0.36 },
+    { opacity: 1, transform: 'translate(0, 0) scale(1) rotate(0deg)' }
+  ], { duration: 540, easing: 'cubic-bezier(.22,1,.36,1)' });
+  let coverAnim = null;
+  let leftAnim = null;
+  if (leftPage?.animate) {
+    leftAnim = leftPage.animate([
+      { opacity: 0 },
+      { opacity: 0, offset: 0.42 },
+      { opacity: 1 }
+    ], { duration: 560, easing: 'ease-out' });
+  }
+  if (flap?.animate) {
+    flap.hidden = false;
+    coverAnim = flap.animate([
+      { transform: 'rotateY(0deg)', opacity: 1 },
+      { transform: 'rotateY(-95deg)', opacity: 0.95, offset: 0.56 },
+      { transform: 'rotateY(-175deg)', opacity: 0 }
+    ], { duration: 580, delay: 80, easing: 'cubic-bezier(.26,.08,.2,1)', fill: 'forwards' });
+    coverAnim.onfinish = () => {
+      if (bookEntrance?.cover !== coverAnim) return;
+      flap.hidden = true;
+    };
+  }
+  bookEntrance = { modal: modalAnim, cover: coverAnim, left: leftAnim };
+  modalAnim.onfinish = () => {
+    if (bookEntrance?.modal !== modalAnim) return;
+    modal.classList.remove('book-entering');
+  };
+}
 let libraryExpanded = true;
 function readingHistoryView() {
   const books = state.readingHistory || [];
   const groups = Array.from({ length: Math.ceil(books.length / 5) }, (_, index) => books.slice(index * 5, index * 5 + 5));
-  return `<section class="reading-library ${libraryExpanded ? 'is-open' : ''}" id="reading-library" aria-labelledby="reading-library-title"><header class="reading-library-heading"><div><span class="study-kicker">THE BOOKS THAT STAY</span><h2 id="reading-library-title">历史书库 <i>✳</i></h2><p>翻开读过的书，也翻开当时的自己。</p></div><div class="library-controls"><span class="reading-library-count">${books.length} 本已读</span>${books.length ? `<button class="quiet-button library-toggle" data-action="toggle-library" aria-expanded="${libraryExpanded}" aria-controls="library-fans">${libraryExpanded ? '收拢书页' : '展开书页'} ↗</button>` : ''}</div></header>${books.length ? `<p class="library-guide">轻选一本，让书页浮起 · 点击查看心得与更新日志</p><div id="library-fans" ${libraryExpanded ? '' : 'inert'}>${groups.map((group, groupIndex) => `<div class="library-fan" aria-label="第 ${groupIndex + 1} 组藏书">${group.map((book, index) => {
+  return `<section class="reading-library ${libraryExpanded ? 'is-open' : ''}" id="reading-library" aria-labelledby="reading-library-title"><header class="reading-library-heading"><div><span class="study-kicker">THE BOOKS THAT STAY</span><h2 id="reading-library-title">历史书库 <i>✳</i></h2><p>翻开读过的书，也翻开当时的自己。</p></div><div class="library-controls"><span class="reading-library-count">${books.length} 本已读</span>${books.length ? `<button class="quiet-button library-toggle" data-action="toggle-library" aria-expanded="${libraryExpanded}" aria-controls="library-fans">${libraryExpanded ? '收拢书页' : '展开书页'} ↗</button>` : ''}</div></header>${books.length ? `<p class="library-guide">轻选一本，拿起翻阅 · 翻动书页查看心得与更新日志</p><div id="library-fans" ${libraryExpanded ? '' : 'inert'}>${groups.map((group, groupIndex) => `<div class="library-fan" aria-label="第 ${groupIndex + 1} 组藏书">${group.map((book, index) => {
     const position = index - (group.length - 1) / 2;
-    return `<button type="button" class="library-cover cover-tone-${(groupIndex * 5 + index) % 4}" id="read-${esc(book.id)}" data-action="open-reading-book" data-id="${esc(book.id)}" aria-haspopup="dialog" aria-label="查看《${esc(book.book)}》阅读记录" style="--position:${position};--angle:${position * 5}deg;--rise:${Math.abs(position) * 7}px;--stack:${index}"><span class="book-cover-top">READ & REMEMBER <span>${String(groupIndex * 5 + index + 1).padStart(2, '0')}</span></span><span class="book-cover-title">${esc(book.book)}</span><span class="book-cover-author">${esc(book.author || '一本读过的书')}</span><span class="book-cover-flower" aria-hidden="true">✳</span><span class="book-cover-foot">✓ 已读完 <span>翻阅 ↗</span></span></button>`;
+    const cover = safeBookCover(book.cover);
+    const tone = (groupIndex * 5 + index) % 4;
+    return `<button type="button" class="library-cover cover-tone-${tone}${cover ? ' has-custom-cover' : ''}" id="read-${esc(book.id)}" data-action="open-reading-book" data-id="${esc(book.id)}" data-tone="${tone}" aria-haspopup="dialog" aria-label="查看《${esc(book.book)}》阅读记录" style="--position:${position};--angle:${position * 5}deg;--rise:${Math.abs(position) * 7}px;--stack:${index}">${cover ? `<img class="book-cover-image" src="${esc(cover)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-book-cover-img>` : ''}<span class="book-cover-top">READ & REMEMBER <span>${String(groupIndex * 5 + index + 1).padStart(2, '0')}</span></span><span class="book-cover-title">${esc(book.book)}</span><span class="book-cover-author">${esc(book.author || '一本读过的书')}</span><span class="book-cover-flower" aria-hidden="true">✳</span><span class="book-cover-foot">✓ 已读完 <span>翻阅 ↗</span></span></button>`;
   }).join('')}</div>`).join('')}</div>` : `<div class="library-empty-scene"><div class="library-empty-pages" aria-hidden="true"><span>下一页</span></div><div><h3>给下一本好书，留一个位置。</h3><p>阅读进度达到 100% 后，会自动收录书籍与一路写下的心得。</p>${state.admin ? '<button class="quiet-button" data-action="edit-reading-plan">开始记录一本书 ↗</button>' : ''}</div></div>`}</section>`;
 }
 function readingLogList(logs = [], bookId = '') {
-  return logs.length ? `<ol class="reading-log-list">${[...logs].reverse().map(log => `<li><div class="reading-log-top"><span>${esc(log.kind || '阅读更新')} · ${Number(log.progress) || 0}%</span><small>${log.createdAt ? new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(log.createdAt)) : '原有记录 · 日期未记录'}</small></div>${log.note ? `<p>${esc(log.note)}</p>` : '<p class="reading-log-quiet">这次记录了阅读进度。</p>'}${log.editedAt ? '<small class="reading-log-edited">已编辑</small>' : ''}${state.admin && bookId ? `<button type="button" class="quiet-button" data-action="edit-reading-log" data-id="${esc(bookId)}" data-log="${esc(log.id)}">编辑这条记录</button>` : ''}</li>`).join('')}</ol>` : '<p class="reading-log-quiet">还没有更新记录，保存阅读进度或心得后会出现在这里。</p>';
+  return logs.length ? `<ol class="reading-log-list">${logs.map(log => `<li><div class="reading-log-top"><span>${esc(log.kind || '阅读更新')} · ${Number(log.progress) || 0}%${log.partLabel ? ` · ${esc(log.partLabel)}` : ''}</span><small>${log.continuation ? '接上页' : log.createdAt ? new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(log.createdAt)) : '原有记录 · 日期未记录'}</small></div>${log.note ? `<p>${esc(log.note)}</p>` : '<p class="reading-log-quiet">这次记录了阅读进度。</p>'}${log.editedAt && !log.continuation ? '<small class="reading-log-edited">已编辑</small>' : ''}${state.admin && bookId && log.showEdit !== false ? `<button type="button" class="quiet-button" data-action="edit-reading-log" data-id="${esc(bookId)}" data-log="${esc(log.id)}">编辑这条记录</button>` : ''}</li>`).join('')}</ol>` : '<p class="reading-log-quiet">还没有更新记录，保存阅读进度或心得后会出现在这里。</p>';
 }
-function readingBookModal(id) {
+function readingBookModal(id, options = {}) {
   const book = id === 'current' ? state.readingPlan : state.readingHistory.find(item => item.id === id);
   if (!book) return;
-  openModal(`<section class="reading-detail"><span class="journal-kicker">A BOOK, A JOURNEY</span><h2>${esc(book.book)}</h2><p class="reading-detail-byline">${esc(book.author || '作者未填写')} · ${id === 'current' ? `${Number(book.progress) || 0}% 已读` : book.completedAt ? `${date(book.completedAt)} 读完` : '已读完 · 日期未记录'}</p>${state.admin ? `<button class="quiet-button" data-action="${id === 'current' ? 'edit-reading-plan' : 'edit-reading-book'}" data-id="${esc(id)}">✎ 编辑${id === 'current' ? '阅读计划' : '书籍与心得'}</button>` : ''}<div class="reading-detail-reflection"><h3>阅读心得</h3><p>${esc(book.note || '还没有写下心得。')}</p>${book.goal ? `<small>阅读目标 · ${esc(book.goal)}</small>` : ''}</div><h3 class="reading-log-heading">阅读更新日志 <small>${(book.logs || []).length} 次记录</small></h3><div class="reading-log-scroll">${readingLogList(book.logs, id === 'current' ? '' : id)}</div></section>`);
+  const { sourceRect = null, tone = 0, spread = 0 } = options;
+  const cover = id === 'current' ? '' : safeBookCover(book.cover);
+  const spreads = readingBookSpreads(book, id);
+  const safeSpread = Math.max(0, Math.min(spread, spreads.length - 1));
+  const current = spreads[safeSpread];
+  const leftHtml = renderBookPageInner(current.left, book, id, current.leftNum, current.totalPages, 'left', safeSpread, spreads.length);
+  const rightHtml = renderBookPageInner(current.right, book, id, current.rightNum, current.totalPages, 'right', safeSpread, spreads.length);
+  const flapHtml = cover
+    ? `<img src="${esc(cover)}" alt="">`
+    : `<div class="book-open-cover-paper cover-tone-${Number(tone) % 4}"><span class="book-cover-top">READ &amp; REMEMBER</span><strong class="book-cover-title">${esc(book.book)}</strong><span class="book-cover-author">${esc(book.author || '一本读过的书')}</span></div>`;
+  openModal(`<section class="reading-detail reading-book-spread" data-book-id="${esc(id)}" data-spread="${safeSpread}"><div class="book-open-cover" hidden aria-hidden="true">${flapHtml}</div><div class="book-spread-pages"><div class="book-page book-page-left" aria-label="书本左页">${leftHtml}</div><div class="book-page book-page-right" aria-label="书本右页">${rightHtml}</div><div class="book-turning-leaf" hidden aria-hidden="true"><div class="book-leaf-face book-leaf-front book-page book-page-right"></div><div class="book-leaf-face book-leaf-back book-page book-page-left"></div></div></div></section>`, { animate: !sourceRect });
+  activeBookId = id === 'current' ? '' : id;
+  if (sourceRect) animateBookEntrance(sourceRect);
+}
+function turnBookSpread(delta, targetSpread = null) {
+  const spreadEl = modal.querySelector?.('.reading-book-spread');
+  if (!spreadEl) return;
+  stopBookPageFlip();
+  const id = spreadEl.dataset.bookId;
+  const book = id === 'current' ? state.readingPlan : state.readingHistory.find(item => item.id === id);
+  if (!book) return;
+  const spreads = readingBookSpreads(book, id);
+  const currentIndex = Number(spreadEl.dataset.spread) || 0;
+  const nextIndex = targetSpread === null
+    ? Math.max(0, Math.min(spreads.length - 1, currentIndex + delta))
+    : Math.max(0, Math.min(spreads.length - 1, targetSpread));
+  if (nextIndex === currentIndex) return;
+  const leftEl = spreadEl.querySelector('.book-page-left');
+  const rightEl = spreadEl.querySelector('.book-page-right');
+  const leaf = spreadEl.querySelector('.book-turning-leaf');
+  const frontFace = leaf?.querySelector('.book-leaf-front');
+  const backFace = leaf?.querySelector('.book-leaf-back');
+  const cur = spreads[currentIndex];
+  const nxt = spreads[nextIndex];
+  const oldLeftHtml = renderBookPageInner(cur.left, book, id, cur.leftNum, cur.totalPages, 'left', currentIndex, spreads.length);
+  const oldRightHtml = renderBookPageInner(cur.right, book, id, cur.rightNum, cur.totalPages, 'right', currentIndex, spreads.length);
+  const newLeftHtml = renderBookPageInner(nxt.left, book, id, nxt.leftNum, nxt.totalPages, 'left', nextIndex, spreads.length);
+  const newRightHtml = renderBookPageInner(nxt.right, book, id, nxt.rightNum, nxt.totalPages, 'right', nextIndex, spreads.length);
+  const forward = nextIndex > currentIndex;
+  spreadEl.dataset.spread = String(nextIndex);
+  if (!leaf?.animate || motionReduced() || window.matchMedia?.('(max-width:720px)')?.matches) {
+    leftEl.innerHTML = newLeftHtml;
+    rightEl.innerHTML = newRightHtml;
+    return;
+  }
+  let commitFinal;
+  if (forward) {
+    frontFace.innerHTML = oldRightHtml;
+    backFace.innerHTML = newLeftHtml;
+    rightEl.innerHTML = newRightHtml;
+    commitFinal = () => { leftEl.innerHTML = newLeftHtml; };
+  } else {
+    frontFace.innerHTML = newRightHtml;
+    backFace.innerHTML = oldLeftHtml;
+    leftEl.innerHTML = newLeftHtml;
+    commitFinal = () => { rightEl.innerHTML = newRightHtml; };
+  }
+  leaf.hidden = false;
+  const keyframes = forward
+    ? [
+        { transform: 'rotateY(0deg)' },
+        { transform: 'rotateY(-90deg)', offset: 0.5 },
+        { transform: 'rotateY(-180deg)' }
+      ]
+    : [
+        { transform: 'rotateY(-180deg)' },
+        { transform: 'rotateY(-90deg)', offset: 0.5 },
+        { transform: 'rotateY(0deg)' }
+      ];
+  const animation = leaf.animate(keyframes, { duration: 540, easing: 'cubic-bezier(.26,.08,.2,1)' });
+  const record = { animation, leaf, commitFinal };
+  bookPageFlip = record;
+  animation.finished.catch(() => {}).finally(() => {
+    if (bookPageFlip !== record) return;
+    bookPageFlip = null;
+    commitFinal();
+    leaf.hidden = true;
+    frontFace.innerHTML = '';
+    backFace.innerHTML = '';
+  });
+}
+function updateBookCoverPreview(form) {
+  if (!form) return;
+  const uploading = form.elements.coverSource.value === 'upload';
+  const fileInput = form.querySelector('#history-cover-file');
+  const urlInput = form.querySelector('#history-cover-url');
+  form.querySelector('[data-book-cover-source="upload"]').hidden = !uploading;
+  form.querySelector('[data-book-cover-source="url"]').hidden = uploading;
+  fileInput.disabled = !uploading;
+  urlInput.disabled = uploading;
+  const source = uploading ? (fileInput.dataset.image || form.dataset.cover || '') : urlInput.value.trim();
+  const safeSource = safeBookCover(source, true);
+  const image = form.querySelector('[data-book-cover-preview]');
+  const placeholder = form.querySelector('[data-book-cover-placeholder]');
+  image.hidden = true; placeholder.hidden = false;
+  placeholder.textContent = source ? (safeSource ? '正在读取封面…' : '请填写完整的 http 或 https 图片网址') : '未设置自定义封面，将使用默认书封';
+  image.onload = () => { image.hidden = false; placeholder.hidden = true; };
+  image.onerror = () => { image.hidden = true; placeholder.hidden = false; placeholder.textContent = '封面暂时无法预览'; };
+  if (safeSource) image.src = safeSource;
+  else image.removeAttribute('src');
+  form.querySelector('[data-crop-book-cover]').hidden = !uploading || !safeSource;
+  form.querySelector('[data-remove-book-cover]').hidden = !source;
 }
 function readingBookEditor(id) {
   const book = state.readingHistory.find(item => item.id === id);
   if (!book || !state.admin) return;
-  openModal(`<h2>编辑书库记录</h2><p>修改书籍资料或补充心得，保存后会留下更新日志。</p><form id="reading-book-form" data-id="${esc(id)}"><label for="history-book">书名</label><input class="field" id="history-book" name="book" maxlength="100" required value="${esc(book.book)}"><label for="history-author">作者</label><input class="field" id="history-author" name="author" maxlength="80" value="${esc(book.author)}"><label for="history-date">读完日期（可选）</label><input class="field" type="date" id="history-date" name="completedAt" value="${book.completedAt ? dateKey(book.completedAt) : ''}"><label for="history-goal">阅读目标</label><input class="field" id="history-goal" name="goal" maxlength="160" value="${esc(book.goal)}"><label for="history-note">阅读心得</label><textarea class="field" id="history-note" name="note" maxlength="2000">${esc(book.note)}</textarea><p class="form-error" role="alert"></p><button class="btn" type="submit">保存更新</button></form>`);
+  const currentCover = safeBookCover(book.cover);
+  const remoteCover = /^https?:\/\//.test(currentCover);
+  openModal(`<h2>编辑书库记录</h2><p>修改书籍资料、自定义封面或补充心得，保存后会留下更新日志。</p><form id="reading-book-form" data-id="${esc(id)}" data-initial-cover="${esc(currentCover)}" data-cover="${esc(remoteCover ? '' : currentCover)}"><label for="history-book">书名</label><input class="field" id="history-book" name="book" maxlength="100" required value="${esc(book.book)}"><label for="history-author">作者</label><input class="field" id="history-author" name="author" maxlength="80" value="${esc(book.author)}"><label for="history-date">读完日期（可选）</label><input class="field" type="date" id="history-date" name="completedAt" value="${book.completedAt ? dateKey(book.completedAt) : ''}"><label for="history-goal">阅读目标</label><input class="field" id="history-goal" name="goal" maxlength="160" value="${esc(book.goal)}"><fieldset class="book-cover-source"><legend>书本封面（选填）</legend><label><input type="radio" name="coverSource" value="upload" ${!remoteCover ? 'checked' : ''}> 本地上传</label><label><input type="radio" name="coverSource" value="url" ${remoteCover ? 'checked' : ''}> 图片网址</label></fieldset><div data-book-cover-source="upload" ${remoteCover ? 'hidden' : ''}><label for="history-cover-file">选择封面图片</label><input class="field" id="history-cover-file" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="book-cover-help" ${remoteCover ? 'disabled' : ''}><p class="book-cover-help" id="book-cover-help">PNG、JPEG 或 WebP，单张不超过 5 MB；支持裁剪或使用原图。</p></div><div data-book-cover-source="url" ${!remoteCover ? 'hidden' : ''}><label for="history-cover-url">封面图片网址</label><input class="field" id="history-cover-url" name="coverUrl" type="url" maxlength="1000" placeholder="https://example.com/cover.jpg" value="${remoteCover ? esc(currentCover) : ''}" ${!remoteCover ? 'disabled' : ''}></div><div class="book-cover-preview"><div class="book-cover-thumb"><img alt="书本封面预览" data-book-cover-preview hidden><span data-book-cover-placeholder>未设置自定义封面，将使用默认书封</span></div><div class="book-cover-preview-actions"><button class="quiet-button" type="button" data-crop-book-cover hidden>裁剪封面</button><button class="quiet-button" type="button" data-remove-book-cover hidden>移除封面</button></div></div><label for="history-note">阅读心得</label><textarea class="field" id="history-note" name="note" maxlength="2000">${esc(book.note)}</textarea><p class="form-error" role="alert"></p><button class="btn" type="submit">保存更新</button></form>`);
+  updateBookCoverPreview(modal.querySelector?.('#reading-book-form'));
 }
+document.addEventListener('change', async event => {
+  const form = event.target.closest('#reading-book-form');
+  if (!form) return;
+  if (event.target.name === 'coverSource' || event.target.id === 'history-cover-url') return updateBookCoverPreview(form);
+  if (event.target.id !== 'history-cover-file') return;
+  const input = event.target, file = input.files[0];
+  if (!file) return;
+  const submit = form.querySelector('[type="submit"]'), error = form.querySelector('.form-error');
+  if (submit.disabled) return;
+  submit.disabled = true; input.disabled = true; error.textContent = '';
+  try {
+    const raw = await imageData(file);
+    if (!form.isConnected) return;
+    const cropped = await cropImage(raw);
+    if (cropped && form.isConnected) {
+      input.dataset.image = cropped;
+      updateBookCoverPreview(form);
+    }
+  } catch (problem) { error.textContent = problem.message; }
+  finally { input.value = ''; submit.disabled = false; input.disabled = form.elements.coverSource.value !== 'upload'; }
+});
+document.addEventListener('click', async event => {
+  const cropBtn = event.target.closest('[data-crop-book-cover]');
+  if (cropBtn) {
+    const form = cropBtn.closest('#reading-book-form'), submit = form?.querySelector('[type="submit"]');
+    if (!form || submit.disabled) return;
+    const input = form.querySelector('#history-cover-file');
+    const source = input.dataset.image || form.dataset.cover;
+    if (!source) return;
+    submit.disabled = true;
+    try {
+      const cropped = await cropImage(source);
+      if (cropped && form.isConnected) {
+        input.dataset.image = cropped;
+        updateBookCoverPreview(form);
+      }
+    } catch (error) { form.querySelector('.form-error').textContent = error.message; }
+    finally { submit.disabled = false; }
+    return;
+  }
+  const removeBtn = event.target.closest('[data-remove-book-cover]');
+  if (removeBtn) {
+    const form = removeBtn.closest('#reading-book-form');
+    if (!form || form.querySelector('[type="submit"]').disabled) return;
+    delete form.querySelector('#history-cover-file').dataset.image;
+    form.dataset.cover = '';
+    form.querySelector('#history-cover-url').value = '';
+    form.querySelector('.form-error').textContent = '';
+    updateBookCoverPreview(form);
+  }
+});
 function readingLogEditor(id, logId) {
   const log = state.readingHistory.find(book => book.id === id)?.logs?.find(item => item.id === logId);
   if (!log || !state.admin) return;
@@ -953,28 +1287,32 @@ async function requestModalClose() {
   const current = getComputedStyle(modal);
   const start = { opacity: current.opacity, transform: current.transform };
   stopConversationEntrance();
-  const destination = activeTopicId && document.getElementById(`topic-${activeTopicId}`)?.getBoundingClientRect();
+  stopBookAnimations();
+  const targetEl = activeTopicId ? document.getElementById(`topic-${activeTopicId}`) : activeBookId ? document.getElementById(`read-${activeBookId}`) : null;
+  const destination = targetEl?.getBoundingClientRect();
   const rect = modal.getBoundingClientRect();
   const clamp = (value, limit) => Math.max(-limit, Math.min(limit, value));
-  const x = destination ? clamp(destination.left + destination.width / 2 - rect.left - rect.width / 2, 100) : 0;
-  const y = destination ? clamp(destination.top + destination.height / 2 - rect.top - rect.height / 2, 120) : 24;
+  const x = destination ? clamp(destination.left + destination.width / 2 - rect.left - rect.width / 2, activeBookId ? 240 : 100) : 0;
+  const y = destination ? clamp(destination.top + destination.height / 2 - rect.top - rect.height / 2, activeBookId ? 200 : 120) : 24;
+  const closingScale = activeBookId && destination ? 0.55 : destination ? .9 : .97;
   activeTopicId = '';
+  activeBookId = '';
   modal.classList.add('modal-leaving');
   const animation = modal.animate([start, {
-    opacity: 0, transform: `translate(${x}px, ${y}px) scale(${destination ? .9 : .97})`
-  }], { duration: 200, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+    opacity: 0, transform: `translate(${x}px, ${y}px) scale(${closingScale})`
+  }], { duration: 220, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
   modalExit = animation;
   return animation.finished.then(() => { if (modalExit === animation) closeModal(); }, () => {});
 }
-function openModal(html) {
+function openModal(html, options = {}) {
   const wasOpen = modal.open;
-  stopModalExit(); stopConversationEntrance(); activeTopicId = '';
+  stopModalExit(); stopConversationEntrance(); stopBookAnimations(); activeTopicId = ''; activeBookId = '';
   modal.removeAttribute('aria-labelledby');
   const update = () => { modalContent.innerHTML = '<p id="modal-status" class="modal-status" role="status" aria-live="polite" hidden></p>' + html; };
   if (wasOpen) updateContent(modalContent, update);
-  else { update(); modal.showModal(); animateConversationEntrance(); }
+  else { update(); modal.showModal(); if (options.animate !== false) animateConversationEntrance(); }
 }
-function closeModal() { stopModalExit(); stopConversationEntrance(); activeTopicId = ''; modal.close(); modalContent.innerHTML = ''; }
+function closeModal() { stopModalExit(); stopConversationEntrance(); stopBookAnimations(); activeTopicId = ''; activeBookId = ''; modal.close(); modalContent.innerHTML = ''; }
 function loginForm() {
   return `<form id="login-form"><label for="password">管理员密码</label><input class="field" type="password" id="password" name="password" required autocomplete="current-password" aria-describedby="login-error"><p id="login-error" role="alert" class="login-error" hidden></p><button class="btn" type="submit">进入管理后台</button></form>${!state.loginEnabled ? '<p class="status">请先在服务器设置 BLOG_ADMIN_PASSWORD。</p>' : ''}`;
 }
@@ -1167,10 +1505,6 @@ function imageData(file) {
     reader.readAsDataURL(file);
   });
 }
-function moodModal(day = localDay()) {
-  const entry = state.moods.find(item => item.date === day);
-  openModal(`<h2>记录土豆的心情 🥔</h2><p>同一天再次保存，会更新那天的记录。</p><form id="mood-form"><label for="mood-date">日期</label><input class="field" type="date" id="mood-date" name="date" value="${esc(day)}" required><label for="mood-choice">今天的心情</label><select class="field" id="mood-choice" name="mood" required><option value="">选择心情</option>${homeMoods.map(([key, icon, label]) => `<option value="${key}" ${entry?.mood === key ? 'selected' : ''}>${icon} ${label}</option>`).join('')}</select><label for="mood-note">写一点今天的心情（可选）</label><textarea class="field" id="mood-note" name="note" maxlength="120" placeholder="今天发生了什么？">${esc(entry?.note)}</textarea><button class="btn" type="submit">保存心情</button></form>`);
-}
 function formData(form) { return {...Object.fromEntries(new FormData(form).entries()), ...(window.BlogWriter?.values(form) || {})}; }
 document.querySelector('#login-button')?.addEventListener('click', adminModal);
 document.querySelector('#back-to-top').addEventListener('click', () => window.scrollTo({ top: 0, behavior: motionReduced() ? 'instant' : 'smooth' }));
@@ -1227,18 +1561,22 @@ modal.addEventListener('click', event => {
   if (tab) setConversationMode(tab.dataset.conversationMode);
 });
 modal.addEventListener('keydown', event => {
-  if (!event.target.closest('[data-conversation-mode]')) return;
-  const mode = { ArrowLeft: 'read', Home: 'read', ArrowRight: 'write', End: 'write' }[event.key];
-  if (mode) { event.preventDefault(); setConversationMode(mode, true); }
+  if (event.target.closest('[data-conversation-mode]')) {
+    const mode = { ArrowLeft: 'read', Home: 'read', ArrowRight: 'write', End: 'write' }[event.key];
+    if (mode) { event.preventDefault(); setConversationMode(mode, true); }
+    return;
+  }
+  if (modal.querySelector?.('.reading-book-spread') && !event.target.closest('input, textarea, select')) {
+    if (event.key === 'ArrowLeft') { event.preventDefault(); turnBookSpread(-1); }
+    else if (event.key === 'ArrowRight') { event.preventDefault(); turnBookSpread(1); }
+  }
 });
 modal.addEventListener('change', event => {
   if (event.target.id === 'conversation-topic') topicConversation(event.target.value, modal.querySelector('.conversation-switch')?.dataset.mode === 'write');
 });
 modal.addEventListener('change', event => {
   if (event.target.id !== 'mood-date') return;
-  const entry = state.moods.find(item => item.date === event.target.value);
-  modal.querySelector('#mood-choice').value = entry?.mood || '';
-  modal.querySelector('#mood-note').value = entry?.note || '';
+  populateMoodForm(event.target.value);
 });
 function lifeFilterMarker(nav) {
   const moving = nav?.querySelector('.life-filter-indicator');
@@ -1420,7 +1758,13 @@ document.addEventListener('click', async event => {
       button.setAttribute('aria-expanded', String(libraryExpanded));
       button.textContent = libraryExpanded ? '收拢书页 ↗' : '展开书页 ↗';
     }
-    if (action === 'open-reading-book') readingBookModal(id);
+    if (action === 'open-reading-book') {
+      const fromShelf = button.classList.contains('library-cover');
+      readingBookModal(id, fromShelf ? { sourceRect: button.getBoundingClientRect(), tone: button.dataset.tone } : {});
+    }
+    if (action === 'book-prev-spread') turnBookSpread(-1);
+    if (action === 'book-next-spread') turnBookSpread(1);
+    if (action === 'book-first-spread') turnBookSpread(0, 0);
     if (action === 'edit-reading-book' && state.admin) readingBookEditor(id);
     if (action === 'edit-reading-log' && state.admin) readingLogEditor(id, button.dataset.log);
     if (action === 'change-password') passwordModal();
@@ -1467,7 +1811,7 @@ document.addEventListener('submit', async event => {
       if (state.admin || friend.status === 'published') state.friends = state.friends.filter(item => item.id !== friend.id).concat(friend);
       await requestModalClose(); render(); toast(friend.status === 'published' ? '友链已发布' : state.admin ? '友链已保存' : '申请已提交，等待站长审核');
     }
-    if (form.id === 'login-form') { const result = await request('/api/login', { method: 'POST', body: JSON.stringify(values) }); state.admin = result.admin; state.friends = await request('/api/friends?review=1'); await requestModalClose(); render(); toast('欢迎回来，站长 🥔'); }
+    if (form.id === 'login-form') { const result = await request('/api/login', { method: 'POST', body: JSON.stringify(values) }); state.admin = result.admin; state.friends = await request('/api/friends?review=1'); state.activity = await request('/api/activity').catch(() => state.activity); await requestModalClose(); render(); toast('欢迎回来，站长 🥔'); }
     if (form.id === 'password-form') {
       if (values.newPassword !== values.confirmPassword) throw new Error('两次输入的新密码不一致');
       await request('/api/password', { method: 'PUT', body: JSON.stringify(values) });
@@ -1488,6 +1832,19 @@ document.addEventListener('submit', async event => {
     }
     if (['reading-book-form', 'reading-log-form'].includes(form.id)) {
       const id = form.dataset.id;
+      if (form.id === 'reading-book-form') {
+        if (values.coverSource === 'upload') {
+          const coverImage = form.querySelector('#history-cover-file')?.dataset.image;
+          if (coverImage?.startsWith('data:')) {
+            button.textContent = '正在上传封面…';
+            const uploaded = await request('/api/images', { method: 'POST', body: JSON.stringify({ image: coverImage }) });
+            values.cover = uploaded.url;
+          } else values.cover = form.dataset.cover || '';
+        } else values.cover = (values.coverUrl || '').trim();
+        if (values.cover === (form.dataset.initialCover || '')) delete values.cover;
+        delete values.coverSource;
+        delete values.coverUrl;
+      }
       const endpoint = `/api/reading-history/${encodeURIComponent(id)}${form.id === 'reading-log-form' ? `/logs/${encodeURIComponent(form.dataset.log)}` : ''}`;
       const updated = await request(endpoint, { method: 'PUT', body: JSON.stringify(values) });
       state.readingHistory = state.readingHistory.map(book => book.id === id ? updated : book);
@@ -1527,7 +1884,7 @@ document.addEventListener('submit', async event => {
       if (!message) { message = document.createElement('p'); message.className = 'form-error'; message.setAttribute('role', 'alert'); button.before(message); }
       message.textContent = error.message;
     } else { toast(error.message); }
-    if (form.matches('.reply-form') || form.id === 'friend-form') button.textContent = originalButtonText;
+    if (form.matches('.reply-form') || ['friend-form', 'reading-book-form'].includes(form.id)) button.textContent = originalButtonText;
     button.disabled = false;
   }
 });

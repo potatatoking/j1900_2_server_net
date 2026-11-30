@@ -75,4 +75,42 @@ test('finished books are archived once and survive plan replacement and restart'
   await stop();
   await start();
   assert.deepEqual(await history(), books);
+
+  const loginAgain = await fetch(`${base}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'library-test-password' }) });
+  const freshCookie = loginAgain.headers.get('set-cookie').split(';')[0];
+  const editAfterRestart = (route, data) => fetch(`${base}${route}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Cookie: freshCookie }, body: JSON.stringify(data) });
+
+  const tinyPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lQAAAABJRU5ErkJggg==';
+  const uploadCover = await editAfterRestart(bookPath, { ...change, coverImage: `data:image/png;base64,${tinyPng}` });
+  assert.equal(uploadCover.status, 200);
+  const uploadedBook = await uploadCover.json();
+  assert.match(uploadedBook.cover, /^\/assets\/uploads\/[\w-]+\.png$/);
+  const coverRes = await fetch(`${base}${uploadedBook.cover}`);
+  assert.equal(coverRes.status, 200);
+  assert.equal(coverRes.headers.get('content-type'), 'image/png');
+
+  // Omitting cover on subsequent edit preserves the saved cover without creating spurious changes.
+  const preservedRes = await editAfterRestart(bookPath, change);
+  assert.equal(preservedRes.status, 200);
+  assert.equal((await preservedRes.json()).cover, uploadedBook.cover);
+
+  // Reject unsafe or missing covers.
+  for (const bad of [{ cover: 'javascript:alert(1)' }, { cover: '/assets/uploads/missing.png' }, { coverImage: 'data:image/png;base64,YWJj' }]) {
+    assert.equal((await editAfterRestart(bookPath, { ...change, ...bad })).status, 400);
+  }
+
+  // Support external HTTPS cover URLs and clearing the cover back to default.
+  const remoteRes = await editAfterRestart(bookPath, { ...change, cover: 'https://covers.example/book.jpg' });
+  assert.equal(remoteRes.status, 200);
+  assert.equal((await remoteRes.json()).cover, 'https://covers.example/book.jpg');
+
+  await stop();
+  await start();
+  assert.equal((await history()).find(item => item.id === first.id).cover, 'https://covers.example/book.jpg');
+
+  const loginThird = await fetch(`${base}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'library-test-password' }) });
+  const thirdCookie = loginThird.headers.get('set-cookie').split(';')[0];
+  const clearedRes = await fetch(`${base}${bookPath}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Cookie: thirdCookie }, body: JSON.stringify({ ...change, cover: '' }) });
+  assert.equal(clearedRes.status, 200);
+  assert.equal((await clearedRes.json()).cover, '');
 });

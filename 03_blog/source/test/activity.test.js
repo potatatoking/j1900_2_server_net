@@ -98,6 +98,8 @@ test('concurrent activity refreshes coalesce and a failed upstream preserves the
   t.after(() => store.close());
   const first = store.sync(), second = store.sync();
   assert.equal(first, second);
+  for (let attempt = 0; !rejectRequest && attempt < 100; attempt++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.ok(rejectRequest, 'collector starts within one second');
   assert.equal(calls, 1);
   assert.equal(store.snapshot().syncing, true);
   rejectRequest(new Error('upstream denied test-secret-token'));
@@ -113,4 +115,145 @@ test('concurrent activity refreshes coalesce and a failed upstream preserves the
   const saved = JSON.parse(await fs.readFile(path.join(dir, 'activity-public.json'), 'utf8'));
   assert.equal(saved.github.totals.private, 8);
   if (process.platform !== 'win32') assert.equal((await fs.stat(path.join(dir, 'activity-public.json'))).mode & 0o777, 0o600);
+});
+
+test('updated credentials are read on the next sync, and recovery clears the safe error code', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'blog-activity-rotation-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const settingsFile = path.join(dir, 'activity-settings.json');
+  const save = token => fs.writeFile(settingsFile, JSON.stringify({ github: { enabled: true, username: 'example-user', token } }));
+  await save('old-private-token');
+  const tokens = [];
+  const store = await createActivityStore({ dataDir: dir, intervalMs: 0, collectGithubImpl: async options => {
+    tokens.push(options.token);
+    assert.equal(options.includePrivate, true);
+    if (options.token.startsWith('old')) throw Object.assign(new Error('secret upstream metadata'), { status: 401 });
+    return { ...blankActivity().github, status: 'ok', username: options.username, updatedAt: new Date().toISOString(), daily: [{ date: '2026-11-27', public: 2, private: 3 }] };
+  } });
+  t.after(() => store.close());
+  await store.sync();
+  assert.equal(store.settingsStatus().github.errorCode, 'credentials_invalid');
+  assert.ok(store.settingsStatus().github.lastAttemptAt);
+  assert.equal(store.snapshot().github.errorCode, undefined);
+  assert.equal(store.snapshot().github.lastAttemptAt, undefined);
+  await save('new-private-token');
+  await store.sync();
+  assert.deepEqual(tokens, ['old-private-token', 'new-private-token']);
+  assert.equal(store.snapshot().github.status, 'ok');
+  assert.equal(store.settingsStatus().github.errorCode, null);
+  assert.equal(store.snapshot().github.totals.private, 3);
+  assert.doesNotMatch(JSON.stringify(store.snapshot()), /private-token|secret upstream/);
+  await fs.writeFile(settingsFile, '{broken');
+  await assert.rejects(store.sync(), /配置无效/);
+  assert.equal(store.snapshot().syncing, false);
+  assert.equal(store.snapshot().github.totals.private, 3);
+  assert.equal(store.settingsStatus().github.errorCode, 'configuration_invalid');
+});
+
+test('GitHub accepts an explicitly empty repository but rejects other conflicts without publishing zero counts', async () => {
+  const collect = (status, message, failedPath = '/commits') => collectGithub({ username: 'example-user', includePrivate: false, fetchImpl: async url => {
+    const pathname = new URL(url).pathname;
+    if (pathname.endsWith(failedPath)) return new Response(JSON.stringify({ message }), { status });
+    if (pathname.endsWith('/repos')) return new Response(JSON.stringify([{ id: 1, name: 'repo', owner: { login: 'example-user' } }]));
+    return new Response(JSON.stringify([{ name: 'main' }]));
+  } });
+  assert.equal((await collect(409, 'Git Repository is empty.')).totals.total, 0);
+  assert.equal((await collect(409, 'Git Repository is empty.', '/branches')).totals.total, 0);
+  await assert.rejects(collect(409, 'Some other conflict'), /409/);
+  await assert.rejects(collect(409, 'Git Repository is empty.', '/repos'), /409/);
+});
+
+test('one failed provider preserves its last snapshot while the other provider still updates', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'blog-activity-isolation-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const initial = blankActivity();
+  Object.assign(initial.github, { status: 'ok', updatedAt: '2026-11-18T00:00:00Z', daily: [{ date: '2026-11-18', public: 5, private: 8 }] });
+  await fs.writeFile(path.join(dir, 'activity-public.json'), JSON.stringify(initial));
+  await fs.writeFile(path.join(dir, 'activity-settings.json'), JSON.stringify({ github: { enabled: true, username: 'example-user', token: 'secret' }, luogu: { enabled: true, uid: '123' } }));
+  const store = await createActivityStore({ dataDir: dir, intervalMs: 0,
+    collectGithubImpl: async () => { throw Object.assign(new Error('secret detail'), { status: 401 }); },
+    collectLuoguImpl: async () => normalizeLuoguRecords([], { uid: '123', passedProblems: ['P1001'] }) });
+  t.after(() => store.close());
+  await store.sync();
+  assert.equal(store.snapshot().github.totals.total, 13);
+  assert.equal(store.snapshot().github.updatedAt, initial.github.updatedAt);
+  assert.equal(store.settingsStatus().github.errorCode, 'credentials_invalid');
+  assert.equal(store.snapshot().luogu.status, 'ok');
+  assert.equal(store.snapshot().luogu.totalSolved, 1);
+  assert.doesNotMatch(JSON.stringify(store.snapshot()), /secret/);
+});
+
+test('GitHub diagnostic codes distinguish permissions, rate limits and upstream failures', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'blog-activity-errors-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  await fs.writeFile(path.join(dir, 'activity-settings.json'), JSON.stringify({ github: { enabled: true, username: 'example-user', token: 'secret' } }));
+  const cases = [
+    [403, {}, 'permission_denied'], [403, { 'x-ratelimit-remaining': '0' }, 'rate_limited'],
+    [403, { 'retry-after': '60' }, 'rate_limited'], [429, {}, 'rate_limited'], [503, {}, 'upstream_unavailable'],
+    [new DOMException('secret details', 'TimeoutError'), {}, 'upstream_unavailable']
+  ];
+  for (const [status, headers, code] of cases) {
+    const store = await createActivityStore({ dataDir: dir, intervalMs: 0, fetchImpl: async () => {
+      if (status instanceof Error) throw status;
+      return new Response('secret upstream response', { status, headers });
+    } });
+    await store.sync();
+    assert.equal(store.settingsStatus().github.errorCode, code);
+    assert.equal(store.snapshot({ diagnostics: true }).github.errorCode, code);
+    assert.doesNotMatch(JSON.stringify(store.snapshot()), /errorCode|lastAttemptAt|secret/);
+    store.close();
+  }
+});
+
+test('configuration validation rejects invalid structures and an automatic sync sees newly enabled settings', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'blog-activity-settings-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const settingsFile = path.join(dir, 'activity-settings.json');
+  const store = await createActivityStore({ dataDir: dir, intervalMs: 20, collectGithubImpl: async () => ({ ...blankActivity().github, status: 'ok', updatedAt: new Date().toISOString() }) });
+  t.after(() => store.close());
+  await assert.rejects(store.validateSettings(), /请先/);
+  for (const invalid of [[], 'invalid', { github: [] }]) {
+    await fs.writeFile(settingsFile, JSON.stringify(invalid));
+    await assert.rejects(store.validateSettings(), /配置无效/);
+  }
+  await fs.writeFile(settingsFile, JSON.stringify({ github: { enabled: true, username: 'example-user', token: 'new-token' } }));
+  for (let attempt = 0; !store.snapshot().github.updatedAt && attempt < 100; attempt++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(store.snapshot().github.status, 'ok');
+  assert.ok(store.settingsStatus().github.lastAttemptAt);
+});
+
+test('invalid activity files at startup preserve the blog and recover after repair', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'blog-activity-startup-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const settingsFile = path.join(dir, 'activity-settings.json');
+  await fs.writeFile(settingsFile, '{broken');
+  await fs.writeFile(path.join(dir, 'activity-public.json'), '{broken');
+  const store = await createActivityStore({ dataDir: dir, intervalMs: 0, collectGithubImpl: async () => ({ ...blankActivity().github, status: 'ok', updatedAt: new Date().toISOString() }) });
+  t.after(() => store.close());
+  assert.equal(store.settingsStatus().github.errorCode, 'configuration_invalid');
+  await fs.writeFile(settingsFile, JSON.stringify({ github: { enabled: true, username: 'example-user', token: 'new-token' } }));
+  await store.sync();
+  assert.equal(store.snapshot().github.status, 'ok');
+  assert.equal(store.settingsStatus().github.errorCode, null);
+});
+
+test('disabling the last provider keeps its complete snapshot and skips cache writes', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'blog-activity-disabled-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const settingsFile = path.join(dir, 'activity-settings.json'), cache = path.join(dir, 'activity-public.json');
+  await fs.writeFile(settingsFile, JSON.stringify({ github: { enabled: true, username: 'example-user', token: 'token' } }));
+  let calls = 0;
+  const store = await createActivityStore({ dataDir: dir, intervalMs: 0, collectGithubImpl: async () => { calls++; return { ...blankActivity().github, status: 'ok', updatedAt: new Date().toISOString(), daily: [{ date: '2026-11-27', public: 3, private: 2 }] }; } });
+  t.after(() => store.close());
+  await store.sync();
+  const saved = await fs.readFile(cache, 'utf8');
+  await fs.writeFile(settingsFile, JSON.stringify({ github: { enabled: false } }));
+  await store.sync();
+  await fs.unlink(settingsFile);
+  await store.sync();
+  assert.equal(calls, 1);
+  assert.equal(store.snapshot().github.status, 'ok');
+  assert.equal(store.snapshot().github.totals.total, 5);
+  assert.equal(store.snapshot().githubAutoSync, false);
+  assert.equal(await fs.readFile(cache, 'utf8'), saved);
 });

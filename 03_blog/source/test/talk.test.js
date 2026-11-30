@@ -117,3 +117,73 @@ test('library renders escaped book titles and exposes journal editing only to ad
   assert.match(node.innerHTML, /data-action="edit-reading-book"/);
   assert.match(node.innerHTML, /data-action="edit-reading-log"/);
 });
+
+test('finished books render safe custom covers and expose cover editor controls for admins', async () => {
+  const { run, node } = await setup();
+  run(`state.readingHistory = [
+    { id: 'book-cover', book: '杀死一只知更鸟', author: '哈珀·李', cover: '/assets/uploads/mockingbird.jpg', logs: [] },
+    { id: 'book-unsafe', book: '测试', author: '作者', cover: 'javascript:alert(1)', logs: [] }
+  ];`);
+  const shelf = run('readingHistoryView()');
+  assert.match(shelf, /has-custom-cover/);
+  assert.match(shelf, /src="\/assets\/uploads\/mockingbird\.jpg"/);
+  assert.doesNotMatch(shelf, /javascript:alert/);
+  run("readingBookModal('book-cover')");
+  assert.match(node.innerHTML, /reading-detail-cover/);
+  assert.match(node.innerHTML, /src="\/assets\/uploads\/mockingbird\.jpg"/);
+  run("state.admin = true; readingBookEditor('book-cover')");
+  assert.match(node.innerHTML, /id="reading-book-form"/);
+  assert.match(node.innerHTML, /id="history-cover-file"/);
+  assert.match(node.innerHTML, /id="history-cover-url"/);
+});
+
+test('open book paginates reading logs and long reflections across two-page spreads', async () => {
+  const { run, node } = await setup();
+  run(`state.readingHistory = [{
+    id: 'book-paged',
+    book: '翻页测试书',
+    author: '作者',
+    note: '第一段心得。'.repeat(50),
+    logs: [
+      { id: 'l1', progress: 10, kind: '开始阅读', note: '第一次笔记' },
+      { id: 'l2', progress: 40, kind: '进度更新', note: '第二次笔记' },
+      { id: 'l3', progress: 100, kind: '完成阅读', note: '第三次笔记' }
+    ]
+  }];`);
+  assert.equal(run("readingLogPages(state.readingHistory[0].logs).length"), 2);
+  assert.ok(run("readingReflectionPages(state.readingHistory[0].note).length") >= 2);
+  assert.equal(run("readingBookSpreads(state.readingHistory[0], 'book-paged').length"), 2);
+  run("readingBookModal('book-paged')");
+  assert.match(node.innerHTML, /reading-book-spread/);
+  assert.match(node.innerHTML, /book-page-left/);
+  assert.match(node.innerHTML, /book-page-right/);
+  assert.match(node.innerHTML, /— 01 \/ 04 —/);
+  assert.match(node.innerHTML, /— 02 \/ 04 —/);
+  assert.match(node.innerHTML, /阅读心得（2\/2）/);
+  assert.doesNotMatch(node.innerHTML, /第三次笔记/);
+  assert.doesNotMatch(node.innerHTML, /reading-log-scroll/);
+  run("readingBookModal('book-paged', { spread: 1 })");
+  assert.match(node.innerHTML, /— 03 \/ 04 —/);
+  assert.match(node.innerHTML, /— 04 \/ 04 —/);
+  assert.match(node.innerHTML, /第三次笔记/);
+  assert.match(node.innerHTML, /第一次笔记/);
+});
+
+test('long single reading logs split across pages and emoji surrogate pairs stay intact', async () => {
+  const { run } = await setup();
+  const emojiNote = 'a'.repeat(239) + '😀' + 'b'.repeat(40);
+  const reflectionPages = run(`readingReflectionPages(${JSON.stringify(emojiNote)})`);
+  assert.equal(reflectionPages.length, 2);
+  assert.equal(reflectionPages.join(''), emojiNote);
+  assert.ok(!/[\uD800-\uDBFF]$/.test(reflectionPages[0]));
+  assert.ok(!/^[\uDC00-\uDFFF]/.test(reflectionPages[1]));
+
+  const longLog = '长日志内容'.repeat(300);
+  const logPages = run(`readingLogPages([{ id: 'long', progress: 100, kind: '完成阅读', note: ${JSON.stringify(longLog)} }])`);
+  assert.ok(logPages.length >= 6);
+  for (const page of logPages) {
+    assert.equal(page.length, 1);
+    assert.ok(Array.from(page[0].note).length <= 180);
+  }
+  assert.equal(logPages.map(page => page[0].note).join(''), longLog);
+});

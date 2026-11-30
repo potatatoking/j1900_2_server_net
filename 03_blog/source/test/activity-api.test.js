@@ -21,7 +21,7 @@ test('activity HTTP API serves only cached safe data and restricts configuration
   await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve));
   const port = socket.address().port;
   await new Promise(resolve => socket.close(resolve));
-  const child = spawn(process.execPath, ['server.js'], { cwd: dir, env: { ...process.env, PORT: String(port), BLOG_ADMIN_PASSWORD: 'activity-test-password' }, stdio: 'ignore' });
+  let child = spawn(process.execPath, ['server.js'], { cwd: dir, env: { ...process.env, PORT: String(port), BLOG_ADMIN_PASSWORD: 'activity-test-password' }, stdio: 'ignore' });
   t.after(async () => { if (child.exitCode === null) { const done = once(child, 'exit'); child.kill(); await done; } await fs.rm(dir, { recursive: true, force: true }); });
   const base = `http://127.0.0.1:${port}`;
   let ready = false;
@@ -41,4 +41,23 @@ test('activity HTTP API serves only cached safe data and restricts configuration
   assert.equal(settings.status, 200);
   assert.equal(JSON.parse(settingText).github.tokenConfigured, true);
   assert.doesNotMatch(settingText, /private-test/);
+  assert.doesNotMatch(text, /errorCode|lastAttemptAt/);
+  const authenticated = await (await fetch(`${base}/api/activity`, { headers: { Cookie: cookie } })).json();
+  assert.equal(authenticated.github.errorCode, null);
+  const sync = await fetch(`${base}/api/activity/sync`, { method: 'POST', headers: { Cookie: cookie } });
+  assert.equal(sync.status, 400);
+  assert.match((await sync.json()).error, /请先/);
+  await fs.writeFile(path.join(dir, 'data/activity-settings.json'), '{broken');
+  const invalidSync = await fetch(`${base}/api/activity/sync`, { method: 'POST', headers: { Cookie: cookie } });
+  assert.equal(invalidSync.status, 400);
+  assert.match((await invalidSync.json()).error, /配置无效/);
+  const stopped = once(child, 'exit'); child.kill(); await stopped;
+  await fs.writeFile(path.join(dir, 'data/activity-public.json'), '{broken');
+  child = spawn(process.execPath, ['server.js'], { cwd: dir, env: { ...process.env, PORT: String(port), BLOG_ADMIN_PASSWORD: 'activity-test-password' }, stdio: 'ignore' });
+  ready = false;
+  for (let i = 0; i < 100; i++) { try { if ((await fetch(`${base}/api/session`)).ok) { ready = true; break; } } catch {} await new Promise(resolve => setTimeout(resolve, 30)); }
+  assert.ok(ready, 'invalid optional activity files do not prevent blog startup');
+  const degraded = await (await fetch(`${base}/api/activity`)).json();
+  assert.equal(degraded.github.status, 'error');
+  assert.doesNotMatch(JSON.stringify(degraded), /errorCode|lastAttemptAt|private-test/);
 });

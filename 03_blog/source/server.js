@@ -377,6 +377,14 @@ async function friendFields(input) {
   }
   return { name, description, url: friendUrl(input.url), avatar };
 }
+async function resolveBookCover(input, currentCover = '') {
+  if (Object.hasOwn(input, 'coverImage')) return storeImage(input.coverImage);
+  if (!Object.hasOwn(input, 'cover')) return currentCover;
+  const value = String(input.cover ?? '').trim();
+  if (!value) return '';
+  if (value.startsWith('/')) { await postImages([value]); return value; }
+  return friendUrl(value, true);
+}
 function duplicateFriend(url, except = '') {
   return db.friends.some(item => item.id !== except && item.url.replace(/\/$/, '') === url.replace(/\/$/, ''));
 }
@@ -455,7 +463,7 @@ async function api(req, res, url) {
     }
     return json(res, 405, { error: '请求方式不支持' });
   }
-  if (route === '/api/activity' && req.method === 'GET') return json(res, 200, activityStore?.snapshot() || { timezone: 'Asia/Shanghai', github: { status: 'unconfigured' }, luogu: { status: 'unconfigured' } });
+  if (route === '/api/activity' && req.method === 'GET') return json(res, 200, activityStore?.snapshot({ diagnostics: isAdmin(req) }) || { timezone: 'Asia/Shanghai', github: { status: 'unconfigured' }, luogu: { status: 'unconfigured' } });
   if (route === '/api/activity/settings' && req.method === 'GET') {
     if (!requireAdmin(req, res)) return;
     return json(res, 200, activityStore?.settingsStatus() || {});
@@ -463,6 +471,7 @@ async function api(req, res, url) {
   if (route === '/api/activity/sync' && req.method === 'POST') {
     if (!requireAdmin(req, res)) return;
     if (!activityStore) return json(res, 503, { error: '活动同步模块暂不可用' });
+    await activityStore.validateSettings();
     const job = activityStore.sync(); job.catch(() => {});
     return json(res, 202, { syncing: true });
   }
@@ -572,12 +581,16 @@ async function api(req, res, url) {
     if (!requireAdmin(req, res)) return;
     const book = db.readingHistory.find(item => item.id === readingBookId);
     if (!book) return json(res, 404, { error: '未找到这本书' });
-    const input = await body(req);
+    const input = await body(req, 7_000_000);
     const title = clean(input.book, 100);
     if (!title) return json(res, 400, { error: '请填写书名' });
     const completedAt = input.completedAt ? String(input.completedAt) : null;
     if (completedAt && (!/^\d{4}-\d{2}-\d{2}$/.test(completedAt) || !Number.isFinite(Date.parse(completedAt)) || new Date(completedAt).toISOString().slice(0, 10) !== completedAt)) return json(res, 400, { error: '请填写有效的读完日期' });
+    let cover;
+    try { cover = await resolveBookCover(input, book.cover || ''); }
+    catch (error) { return json(res, 400, { error: error.message }); }
     const changes = { book: title, author: clean(input.author, 80), goal: clean(input.goal, 160), note: clean(input.note, 2000), completedAt: completedAt ? `${completedAt}T12:00:00+08:00` : null };
+    if ((book.cover || '') !== cover) changes.cover = cover;
     if (Object.entries(changes).some(([key, value]) => book[key] !== value)) {
       Object.assign(book, changes);
       book.logs ??= [];
@@ -629,7 +642,7 @@ async function api(req, res, url) {
     const input = await body(req);
     const mood = clean(input.mood, 30);
     const day = new Date(`${moodDate}T00:00:00Z`);
-    if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== moodDate || !moodKeys.has(mood)) return json(res, 400, { error: '请选择有效的日期和心情' });
+    if (moodDate.startsWith('0000-') || Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== moodDate || !moodKeys.has(mood)) return json(res, 400, { error: '请选择有效的日期和心情' });
     const entry = { date: moodDate, mood, note: clean(input.note, 120) };
     const index = db.moods.findIndex(item => item.date === moodDate);
     if (index < 0) db.moods.push(entry);

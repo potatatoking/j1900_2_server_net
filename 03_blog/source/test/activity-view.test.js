@@ -47,3 +47,22 @@ test('unconfigured sources and failed first reads do not invent empty statistics
   assert.match(html, /暂时无法读取/);
   assert.doesNotMatch(html, /data-activity-day|累计已解题/);
 });
+
+test('administrators see safe recovery guidance while visitors keep the cached-record message', async () => {
+  const { run } = await setup();
+  run("Object.assign(state.activity.github, {status:'error',errorCode:'credentials_invalid'})");
+  assert.doesNotMatch(run("renderActivityPanel('github')"), /凭据/);
+  run('state.admin = true');
+  assert.match(run("renderActivityPanel('github')"), /请更新只读凭据后重新同步/);
+  run("state.activity.github.updatedAt = null");
+  assert.match(run("renderActivityPanel('github')"), /请更新只读凭据后重新同步/);
+  assert.match(run("renderActivityPanel('github')"), /data-activity-sync/);
+  assert.doesNotMatch(run("renderActivityPanel('github')"), /累计提交/);
+  run("state.activity.github.status = 'unconfigured'");
+  assert.match(run("renderActivityPanel('github')"), /data-activity-sync/);
+  run("state.admin = false");
+  assert.doesNotMatch(run("renderActivityPanel('github')"), /data-activity-sync/);
+  run("state.activity.github.status = 'error'; state.admin = true");
+  run("state.activity.github.errorCode = '<script>secret</script>'");
+  assert.doesNotMatch(run("renderActivityPanel('github')"), /<script>|secret/);
+});
