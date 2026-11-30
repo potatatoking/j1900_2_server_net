@@ -366,7 +366,7 @@ function friendUrl(value, optional = false) {
   url.hash = '';
   return url.href;
 }
-async function friendFields(input) {
+async function friendFields(input, current = {}) {
   const name = clean(input.name, 60), description = clean(input.description, 240);
   if (!name || !description) throw new Error('请填写站点名称和简介');
   let avatar = '';
@@ -375,7 +375,7 @@ async function friendFields(input) {
     if (value.startsWith('/')) { await postImages([value]); avatar = value; }
     else avatar = friendUrl(value, true);
   }
-  return { name, description, url: friendUrl(input.url), avatar };
+  return { name, description, url: friendUrl(input.url), avatar, rss: friendUrl(Object.hasOwn(input, 'rss') ? input.rss : current.rss, true) };
 }
 async function resolveBookCover(input, currentCover = '') {
   if (Object.hasOwn(input, 'coverImage')) return storeImage(input.coverImage);
@@ -450,7 +450,7 @@ async function api(req, res, url) {
     const friend = db.friends.find(item => item.id === friendId);
     if (!friend) return json(res, 404, { error: '友链不存在' });
     if (req.method === 'PUT') {
-      const input = await body(req, 7_000_000), fields = await friendFields(input);
+      const input = await body(req, 7_000_000), fields = await friendFields(input, friend);
       if (!['pending', 'published'].includes(input.status)) return json(res, 400, { error: '请选择待审核或已发布' });
       if (duplicateFriend(fields.url, friendId)) return json(res, 409, { error: '这个站点已收录或正在审核中' });
       if (Object.hasOwn(input, 'avatarImage')) fields.avatar = await storeImage(input.avatarImage);

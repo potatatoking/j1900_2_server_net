@@ -6,7 +6,7 @@ import vm from 'node:vm';
 async function setup(clipboard = true) {
   const handlers = {}, copied = [];
   let selected = false;
-  const node = { addEventListener() {}, classList: { add() {}, remove() {} }, focus() {} };
+  const node = { querySelector() { return node; }, addEventListener() {}, classList: { add() {}, remove() {} }, focus() {} };
   const context = vm.createContext({
     document: {
       querySelector: () => node,
@@ -16,7 +16,7 @@ async function setup(clipboard = true) {
     window: { addEventListener() {}, getSelection: () => ({ removeAllRanges() {}, addRange() {} }) },
     navigator: clipboard ? { clipboard: { writeText: async text => copied.push(text) } } : {},
     location: { protocol: 'http:', pathname: '/', hash: '#friends', origin: 'http://staging.invalid' },
-    setTimeout: () => 0, clearTimeout() {}
+    URL, setTimeout: () => 0, clearTimeout() {}
   });
   const source = await fs.readFile(new URL('../public/app.js', import.meta.url), 'utf8');
   vm.runInContext(source.replace(/\nload\(\);\s*$/, '') + '\nObject.assign(state, previewData);', context);
@@ -64,4 +64,20 @@ test('the supplied exchange profile copies exactly and remains selectable withou
   const unavailable = await setup(false);
   await unavailable.handlers.click(event);
   assert.equal(unavailable.selected(), true);
+});
+
+
+test('published friend cards expose safe RSS links and leave legacy or pending cards uncluttered', async () => {
+  const { run } = await setup();
+  run("const friend = {id:'rss',name:'小站',url:'https://example.com/',description:'hello',rss:'https://example.com/atom.xml?a=1&b=2'};");
+  const card = run('friendCard(friend)');
+  assert.match(card, /class="friend-rss" href="https:\/\/example.com\/atom.xml\?a=1&amp;b=2"/);
+  assert.match(card, /订阅 小站 的 RSS \/ Atom（新窗口）/);
+  assert.doesNotMatch(run('friendCard(friend, true)'), /class="friend-rss"/);
+  assert.doesNotMatch(run("friendCard({...friend,rss:undefined})"), /class="friend-rss"/);
+  assert.doesNotMatch(run("friendCard({...friend,rss:'javascript:alert(1)'})"), /class="friend-rss"/);
+  assert.doesNotMatch(run("friendCard({...friend,rss:'https://user:secret@example.com/rss'})"), /class="friend-rss"/);
+  const form = run("let formHtml; openModal = html => formHtml = html; updateFriendImage = () => {}; friendModal(friend); formHtml;");
+  assert.match(form, /id="friend-rss" name="rss" type="url"/);
+  assert.match(form, /value="https:\/\/example.com\/atom.xml\?a=1&amp;b=2"/);
 });

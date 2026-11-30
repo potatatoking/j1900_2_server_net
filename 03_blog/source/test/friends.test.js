@@ -78,6 +78,20 @@ test('friend applications require review, administrators can publish, and change
     assert.equal((await call(`/api/friends/${admin.data.id}`, 'DELETE', undefined, cookie)).status, 200);
     assert.deepEqual((await call('/api/friends')).data, []);
   });
+  await t.test('optional RSS and Atom URLs validate and survive edits from older clients', async () => {
+    const endpoint = `/api/friends/${visitor.data.id}`;
+    const fields = { ...sample, name: '修改后的名称', status: 'pending' };
+    const feed = 'https://example.com/atom.xml?category=life&lang=zh';
+    const updated = await call(endpoint, 'PUT', { ...fields, rss: feed }, cookie);
+    assert.equal(updated.status, 200);
+    assert.equal(updated.data.rss, feed);
+    for (const rss of ['javascript:alert(1)', 'data:text/xml,hello', 'ftp://example.com/rss', 'https://user:secret@example.com/rss', 'not-a-url']) {
+      assert.equal((await call(endpoint, 'PUT', { ...fields, rss }, cookie)).status, 400);
+    }
+    const legacy = await call(endpoint, 'PUT', fields, cookie);
+    assert.equal(legacy.data.rss, feed);
+    assert.equal((await call('/api/friends?review=1', 'GET', undefined, cookie)).data[0].rss, feed);
+  });
   await t.test('restart preserves pending applications and invalidates old administrator sessions', async () => {
     await stop(); await start();
     assert.deepEqual((await call('/api/friends')).data, []);
@@ -87,5 +101,10 @@ test('friend applications require review, administrators can publish, and change
     assert.equal(saved.length, 1);
     assert.equal(saved[0].name, '修改后的名称');
     assert.equal(saved[0].status, 'pending');
+    assert.equal(saved[0].rss, 'https://example.com/atom.xml?category=life&lang=zh');
+    const cleared = await call(`/api/friends/${saved[0].id}`, 'PUT', { ...saved[0], rss: '' }, cookie);
+    assert.equal(cleared.data.rss, '');
+    const stored = JSON.parse(await fs.readFile(path.join(dir, 'data/blog.json'), 'utf8'));
+    assert.equal(stored.friends[0].rss, '');
   });
 });

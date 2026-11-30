@@ -294,8 +294,15 @@ function shuffleFriends(items, random = Math.random) {
   }
   return result;
 }
+function friendFeedUrl(value) {
+  try {
+    const url = new URL(value);
+    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : '';
+  } catch { return ''; }
+}
 function friendCard(friend, review = false) {
-  return `<article class="friend-card" id="friend-${esc(friend.id)}"><div class="friend-card-top"><span class="friend-avatar">${friend.avatar ? `<img src="${esc(friend.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-friend-avatar><span hidden>${esc(Array.from(friend.name)[0])}</span>` : esc(Array.from(friend.name)[0])}</span><span class="friend-label">${review ? '等待相遇 · 待审核' : 'A LITTLE WORLD'}</span><span aria-hidden="true">✧</span></div><h2>${esc(friend.name)}</h2><p>${esc(friend.description)}</p>${!review ? `<a class="friend-visit" href="${esc(friend.url)}" target="_blank" rel="noopener noreferrer nofollow ugc">去串个门 <span aria-hidden="true">↗</span><span class="sr-only">：${esc(friend.name)}（新窗口）</span></a>` : `<span class="friend-pending-url">${esc(friend.url)}</span>`}${state.admin ? `<div class="friend-admin"><button class="quiet-button" data-action="edit-friend" data-id="${esc(friend.id)}">编辑 / ${review ? '审核' : '下架'}</button><button class="quiet-button" data-action="delete-friend" data-id="${esc(friend.id)}">删除</button></div>` : ''}</article>`;
+  const rss = friendFeedUrl(friend.rss);
+  return `<article class="friend-card" id="friend-${esc(friend.id)}"><div class="friend-card-top"><span class="friend-avatar">${friend.avatar ? `<img src="${esc(friend.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-friend-avatar><span hidden>${esc(Array.from(friend.name)[0])}</span>` : esc(Array.from(friend.name)[0])}</span><span class="friend-label">${review ? '等待相遇 · 待审核' : 'A LITTLE WORLD'}</span><span aria-hidden="true">✧</span></div><h2>${esc(friend.name)}</h2><p>${esc(friend.description)}</p>${!review ? `<div class="friend-links"><a class="friend-visit" href="${esc(friend.url)}" target="_blank" rel="noopener noreferrer nofollow ugc">去串个门 <span aria-hidden="true">↗</span><span class="sr-only">：${esc(friend.name)}（新窗口）</span></a>${rss ? `<a class="friend-rss" href="${esc(rss)}" target="_blank" rel="noopener noreferrer nofollow ugc" aria-label="订阅 ${esc(friend.name)} 的 RSS / Atom（新窗口）">RSS <span aria-hidden="true">↗</span></a>` : ''}</div>` : `<span class="friend-pending-url">${esc(friend.url)}</span>`}${state.admin ? `<div class="friend-admin"><button class="quiet-button" data-action="edit-friend" data-id="${esc(friend.id)}">编辑 / ${review ? '审核' : '下架'}</button><button class="quiet-button" data-action="delete-friend" data-id="${esc(friend.id)}">删除</button></div>` : ''}</article>`;
 }
 function friendsPage() {
   const published = shuffleFriends(state.friends.filter(item => item.status === 'published'));
@@ -308,6 +315,7 @@ function friendModal(friend = null) {
     <form id="friend-form" ${friend ? `data-id="${esc(friend.id)}"` : ''} data-avatar="${localImage ? esc(friend.avatar) : ''}">
       <label for="friend-name">站点名称</label><input class="field" id="friend-name" name="name" required maxlength="60" value="${esc(friend?.name)}">
       <label for="friend-url">站点网址</label><input class="field" id="friend-url" name="url" type="url" required maxlength="1000" placeholder="https://example.com" value="${esc(friend?.url)}">
+      <label for="friend-rss">RSS / Atom 订阅地址（选填）</label><input class="field" id="friend-rss" name="rss" type="url" maxlength="1000" placeholder="https://example.com/atom.xml" value="${esc(friend?.rss)}" aria-describedby="friend-rss-help"><p class="friend-image-help" id="friend-rss-help">填写小站的 RSS 或 Atom 地址，让朋友们订阅新的文字。</p>
       <label for="friend-description">一句话介绍</label><textarea class="field" id="friend-description" name="description" required maxlength="240">${esc(friend?.description)}</textarea>
       <fieldset class="friend-image-source"><legend>友链图片（选填）</legend><label><input type="radio" name="avatarSource" value="url" ${!localImage ? 'checked' : ''}> 图片网址</label><label><input type="radio" name="avatarSource" value="upload" ${localImage ? 'checked' : ''}> 本地上传</label></fieldset>
       <div data-friend-source="url" ${localImage ? 'hidden' : ''}><label for="friend-avatar">图片网址</label><input class="field" id="friend-avatar" name="avatar" type="url" maxlength="1000" placeholder="https://example.com/avatar.png" value="${localImage ? '' : esc(friend?.avatar)}" ${localImage ? 'disabled' : ''}></div>
