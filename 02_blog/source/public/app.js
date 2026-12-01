@@ -142,7 +142,7 @@ function render() {
   document.body.dataset.page = page;
   const siteName = ownFriendProfile.name;
   document.querySelector('#brand-name').textContent = siteName;
-  document.querySelector('#footer-brand').textContent = `🥔 ${siteName}`;
+  document.querySelector('#footer-brand').textContent = siteName;
   const accountButton = document.querySelector('#login-button');
   if (accountButton) accountButton.textContent = state.admin ? '站长账户' : '站长登录';
   if (adminMode && !state.admin) {
@@ -421,30 +421,30 @@ function home() {
   return `<div class="journal-home">
     <section class="journal-hero" aria-labelledby="journal-title">
       <div class="journal-intro"><p class="journal-kicker"><span></span> A PERSONAL JOURNAL · potatato</p>
-        <p class="opening-welcome">欢迎认识土豆🥔</p><h1 id="journal-title"><span class="opening-line">这是土豆🥔</span><span class="opening-line"><em>的一天天</em></span></h1>
+        <p class="opening-welcome">欢迎认识土豆</p><h1 id="journal-title"><span class="opening-line">这是土豆<img class="potato-sticker" src="./assets/potato-sticker.svg" alt="" width="48" height="48"></span><span class="opening-line"><em>的一天天</em></span></h1>
         <div class="journal-intro-bottom"><p>${esc(state.profile.intro)}<br>生活、学习，以及一些小小心事。</p><button class="journal-cta" type="button" data-home-action="explore">翻开手帐 <span aria-hidden="true">↓</span></button></div>
-        <div class="mood-picker" aria-label="土豆今日的天气"><div class="mood-topline"><span class="mood-label">🥔今日的天气</span>${state.admin ? '<button class="mood-edit" type="button" data-action="edit-mood">记录心情 ↗</button>' : ''}</div>${mood ? `<div class="mood-current"><span class="mood-current-icon" aria-hidden="true">${mood[1]}</span><strong>${mood[2]}</strong><time datetime="${esc(latestMood.date)}">${esc(latestMood.date)}</time></div><p>${esc(latestMood.note || mood[3])}</p>` : '<p class="mood-empty">还没有心情记录，等土豆来写下今天。</p>'}</div>
+        <div class="mood-picker" aria-label="土豆今日的天气"><div class="mood-topline"><span class="mood-label"><img class="potato-sticker" src="./assets/potato-sticker.svg" alt="" width="48" height="48"> 今日的天气</span>${state.admin ? '<button class="mood-edit" type="button" data-action="edit-mood">记录心情 ↗</button>' : ''}</div>${mood ? `<div class="mood-current"><span class="mood-current-icon" aria-hidden="true">${mood[1]}</span><strong>${mood[2]}</strong><time datetime="${esc(latestMood.date)}">${esc(latestMood.date)}</time></div><p>${esc(latestMood.note || mood[3])}</p>` : '<p class="mood-empty">还没有心情记录，等土豆来写下今天。</p>'}</div>
       </div>
       <div class="journal-collage" aria-label="莫奈色彩与日常灵感的拼贴">
         <span class="collage-script" aria-hidden="true">little things,<br>beautiful days.</span>
         <figure class="collage-main"><button class="artwork-switch" type="button" data-home-action="artwork" aria-label="切换下一幅画作"><img id="home-artwork" src="./assets/${artwork[0]}?preview=1" alt="${artwork[1]}" fetchpriority="high"><span class="artwork-hint">换一幅风景 ↻</span></button><figcaption><span>THE ART OF EVERYDAY</span><span id="artwork-number">FIG. 0${homeInteraction.artwork + 1} / 03</span></figcaption></figure>
         <figure class="collage-small"><img src="./assets/monet-life.webp?preview=1" alt="借鉴莫奈《罂粟花田》构图绘制的花田与小路"><figcaption>借鉴莫奈《罂粟花田》：花田与斜向小路。</figcaption></figure>
-        <span class="collage-seal" aria-hidden="true">慢慢生活<br>好好记录 <span>✳</span></span>
-        <button class="collage-character character-greeting" type="button" data-home-action="greeting" aria-label="和小凛打个招呼"><img src="./assets/rin-button.png?preview=1" alt="" width="1415" height="1111"><span>戳戳我 🥔</span></button>
+        <span class="collage-seal" aria-hidden="true">慢慢生活<br>好好记录 <span><img class="paper-flower" src="./assets/garden-flower.svg" alt="" width="48" height="48"></span></span>
+        <button class="collage-character character-greeting" type="button" data-home-action="greeting" aria-label="和小凛打个招呼"><img src="./assets/rin-button.png?preview=1" alt="" width="1415" height="1111"><span>戳戳我</span></button>
         <span class="collage-note" id="artwork-note" aria-live="polite">${artwork[2]}</span>
       </div>
     </section>
     ${moodHistory()}
     <button class="opening-invitation" type="button" data-home-action="explore"><span class="opening-index">01 — THE BEGINNING</span><span>往下翻，故事才刚刚开始</span><span class="opening-down" aria-hidden="true">↓</span></button>
     <section class="journal-chapters" id="home-chapters" aria-labelledby="chapters-title" tabindex="-1"><div class="explore-heading"><div><span class="journal-kicker">FIND YOUR LITTLE CORNER</span><h2 id="chapters-title">目录</h2><p>想从哪一页开始？选一个角落，慢慢逛。</p></div><button class="random-note" type="button" data-home-action="random" ${state.posts.length ? '' : 'disabled'}><span aria-hidden="true">⚄</span> 随机翻一页 ↗</button></div>
-      <nav class="chapter-grid" aria-label="博客分类">${[chapters.slice(0, 2), chapters.slice(2, 4), chapters.slice(4)].map((book, bookIndex) => `<div class="chapter-book" role="group" aria-label="${['日常与成长', '工作与想法', '相遇与交流'][bookIndex]}">${book.map(([page, en, title, caption, number]) => `<a class="chapter-link chapter-${page}" href="#${page}"><div class="chapter-meta"><span>${number} / ${en}</span><span class="chapter-arrow" aria-hidden="true">↗</span></div><h3>${title}</h3><p>${caption}</p><span class="chapter-count">${['life', 'study', 'work', 'articles'].includes(page) ? `${state.posts.filter(post => postPage(post) === page).length} 篇${page === 'articles' ? '文章' : '记录'}` : page === 'talk' ? `${state.topics.length} 条留言` : '很高兴认识你'}</span><span class="book-page-number" aria-hidden="true">— ${number} —</span></a>`).join('')}</div>`).join('')}</nav><a class="friends-invitation" href="#friends"><span class="friends-invitation-art" aria-hidden="true">✳<i>✧</i></span><span><small>FRIENDS & LITTLE WORLDS</small><strong>友链花园</strong><span>沿着一条链接，遇见另一个有趣的小世界。</span></span><span class="friends-invitation-arrow" aria-hidden="true">↗</span></a>
+      <nav class="chapter-grid" aria-label="博客分类">${[chapters.slice(0, 2), chapters.slice(2, 4), chapters.slice(4)].map((book, bookIndex) => `<div class="chapter-book" role="group" aria-label="${['日常与成长', '工作与想法', '相遇与交流'][bookIndex]}">${book.map(([page, en, title, caption, number]) => `<a class="chapter-link chapter-${page}" href="#${page}"><div class="chapter-meta"><span>${number} / ${en}</span><span class="chapter-arrow" aria-hidden="true">↗</span></div><h3>${title}</h3><p>${caption}</p><span class="chapter-count">${['life', 'study', 'work', 'articles'].includes(page) ? `${state.posts.filter(post => postPage(post) === page).length} 篇${page === 'articles' ? '文章' : '记录'}` : page === 'talk' ? `${state.topics.length} 条留言` : '很高兴认识你'}</span><span class="book-page-number" aria-hidden="true">— ${number} —</span></a>`).join('')}</div>`).join('')}</nav><a class="friends-invitation" href="#friends"><span class="friends-invitation-art" aria-hidden="true"><img class="paper-flower" src="./assets/garden-flower.svg" alt="" width="48" height="48"></span><span><small>FRIENDS & LITTLE WORLDS</small><strong>友链花园</strong><span>沿着一条链接，遇见另一个有趣的小世界。</span></span><span class="friends-invitation-arrow" aria-hidden="true">↗</span></a>
     </section>
     <section class="journal-latest" aria-labelledby="latest-title"><div class="journal-section-label"><h2 id="latest-title">最近碎片</h2><span>持续收集生活中的微光</span></div>
       <div class="journal-latest-grid"><div class="journal-entries">${latest.length ? latest.map((post, index) => `<a class="journal-entry" href="#${postPage(post)}?item=${encodeURIComponent(`post-${post.id}`)}"><span class="journal-entry-index">0${index + 1}</span><div><span class="journal-entry-category">${post.type === 'article' ? '个人文章' : post.type === 'life' ? '生活日记' : postPage(post) === 'work' ? '工作记录' : '学习手记'} · ${date(`${postDay(post)}T12:00:00`)}</span><h3>${esc(post.title)}</h3><p>${esc(post.content.slice(0, 76))}${post.content.length > 76 ? '…' : ''}</p></div><span aria-hidden="true">↗</span></a>`).join('') : '<p class="journal-empty">新的一页，等一个想记录的瞬间。</p>'}</div>
-      <aside class="journal-letter"><span class="journal-kicker">A NOTE TO YOU</span><span class="letter-star" aria-hidden="true">✳</span><h3>你好呀，<br>我是${esc(state.profile.name)}。</h3><p>${esc(state.profile.bio)}</p><a href="#about">关于我的更多故事 ↗</a></aside></div>
+      <aside class="journal-letter"><span class="journal-kicker">A NOTE TO YOU</span><span class="letter-star" aria-hidden="true"><img class="paper-flower" src="./assets/garden-flower.svg" alt="" width="48" height="48"></span><h3>你好呀，<br>我是${esc(state.profile.name)}。</h3><p>${esc(state.profile.bio)}</p><a href="#about">关于我的更多故事 ↗</a></aside></div>
     </section>
     <section class="journal-search" aria-label="搜索手帐">${searchPanel()}</section>
-    <section class="journal-signoff"><p>很高兴，我们在这里相遇。</p><a href="#talk">欢迎和土豆交谈 <span aria-hidden="true">↗</span></a><span>土豆🥔</span></section>
+    <section class="journal-signoff"><p>很高兴，我们在这里相遇。</p><a href="#talk">欢迎和土豆交谈 <span aria-hidden="true">↗</span></a><span>土豆</span></section>
   </div>`;
 }
 const fanPages = [

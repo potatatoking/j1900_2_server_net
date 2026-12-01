@@ -932,3 +932,20 @@ body:not(.is-entry) .header-shortcuts { display: none; }
 .page-friends .page-head-action { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .friend-pr-apply { text-decoration: none; }
 @media(max-width:600px) { .page-friends .page-head-action { align-items: stretch; } .page-friends .page-head-action .btn { white-space: normal; text-align: center; line-height: 1.6; } }
+
+/* Keep decorative marks aligned with the surrounding type at every text size. */
+.potato-sticker, .paper-flower {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+}
+.brand-mark .potato-sticker { width: 100%; height: auto; }
+.opening-line .potato-sticker {
+  width: 0.82em;
+  height: 0.82em;
+  margin-inline-start: 0.08em;
+  vertical-align: -0.02em;
+  transform: rotate(-9deg);
+}
+.friends-invitation-art .paper-flower { display: block; transform: rotate(-12deg); }
