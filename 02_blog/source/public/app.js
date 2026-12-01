@@ -600,7 +600,10 @@ async function blurPageTransition(commit) {
     fanPreviewAnimation?.cancel();
     const compact = window.matchMedia('(max-width: 700px)').matches;
     const startOpacity = previewing ? .24 : 1;
-    const exitFrames = compact ? [{ opacity: startOpacity }, { opacity: .4 }] : [
+    const exitFrames = compact ? [
+      { opacity: startOpacity, transform: 'translateY(0px)' },
+      { opacity: .4, transform: 'translateY(-5px)' }
+    ] : [
       { opacity: startOpacity, filter: previewing ? 'blur(8px)' : 'blur(0)', transform: 'translateY(0)' },
       { opacity: .4, filter: 'blur(14px)', transform: 'translateY(-8px)' }
     ];
@@ -611,11 +614,14 @@ async function blurPageTransition(commit) {
     blurNavigationAnimation.cancel();
     clearFanPreview();
     showDestination();
-    blurNavigationAnimation = app.animate(compact ? [{ opacity: .4 }, { opacity: 1 }] : [
+    blurNavigationAnimation = app.animate(compact ? [
+      { opacity: .4, transform: 'translateY(12px)' },
+      { opacity: 1, transform: 'translateY(0px)' }
+    ] : [
       { opacity: .4, filter: 'blur(14px)', transform: 'translateY(12px)' },
       { opacity: .8, filter: 'blur(6px)', transform: 'translateY(4px)', offset: .5 },
       { opacity: 1, filter: 'blur(0)', transform: 'translateY(0)' }
-    ], { duration: compact ? 180 : 480, easing: 'ease-out', fill: 'both' });
+    ], { duration: compact ? 260 : 480, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'both' });
     await blurNavigationAnimation.finished;
   } catch {
     if (version === paperVersion && !committed) { clearFanPreview(); showDestination(); }
