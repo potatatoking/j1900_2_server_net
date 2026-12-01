@@ -115,6 +115,13 @@ function save() {
   });
   return writeQueue;
 }
+let friendPrSync = null;
+try {
+  await fs.access(path.join(root, 'friend-links.js'));
+  const { createFriendPrSync } = await import('./friend-links.js');
+  const load = process.env.BLOG_FRIEND_PR_SOURCE === 'local' ? async () => JSON.parse(await fs.readFile(path.join(root, 'friend-links.json'), 'utf8')) : undefined;
+  friendPrSync = createFriendPrSync({ db, save, load });
+} catch (error) { if (error.code !== 'ENOENT') throw error; }
 function archiveReadingPlan(completedAt = new Date().toISOString()) {
   const plan = db.readingPlan;
   if (!plan.book || Number(plan.progress) !== 100) return false;
@@ -440,6 +447,16 @@ async function api(req, res, url) {
     if (req.method === 'DELETE') {
       db.projects = db.projects.filter(item => item.id !== projectId);
       await save(); return json(res, 200, { ok: true });
+    }
+    return json(res, 405, { error: '请求方式不支持' });
+  }
+  if (route === '/api/friends/github-sync' || route === '/api/friends/github-status') {
+    if (!requireAdmin(req, res)) return;
+    if (!friendPrSync) return json(res, 503, { error: '友链 PR 同步模块尚未启用' });
+    if (route.endsWith('/github-status') && req.method === 'GET') return json(res, 200, friendPrSync.status());
+    if (route.endsWith('/github-sync') && req.method === 'POST') {
+      try { return json(res, 200, await friendPrSync.sync()); }
+      catch (error) { return json(res, 502, { error: `同步未完成：${error.message}。原有友链已保留。` }); }
     }
     return json(res, 405, { error: '请求方式不支持' });
   }
@@ -821,3 +838,8 @@ http.createServer(async (req, res) => {
     if (!res.headersSent) json(res, 400, { error: error.message || '请求失败' });
   }
 }).listen(port, '0.0.0.0', () => console.log(`Pink Diary 已启动：http://localhost:${port}`));
+if (friendPrSync && process.env.BLOG_FRIEND_PR_SYNC !== '0') {
+  const syncFriends = () => friendPrSync.sync().catch(error => console.warn(`友链 PR 同步：${error.message}`));
+  void syncFriends();
+  setInterval(syncFriends, 300000).unref();
+}

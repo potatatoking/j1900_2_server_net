@@ -1,0 +1,42 @@
+name: Friend link applications
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '03_blog/source/friend-links*'
+      - '03_blog/source/scripts/validate-friend-links.mjs'
+      - '03_blog/source/test/friend-pr*.js'
+      - '03_blog/FRIEND_LINKS.md'
+      - '.github/workflows/friend-links.yml'
+  push:
+    branches: [main]
+    paths:
+      - '03_blog/source/friend-links*'
+      - '03_blog/source/scripts/validate-friend-links.mjs'
+      - '03_blog/source/test/friend-pr*.js'
+      - '03_blog/FRIEND_LINKS.md'
+      - '.github/workflows/friend-links.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Validate friend link submissions
+        run: node 03_blog/source/scripts/validate-friend-links.mjs
+      - name: Check syntax and regression tests
+        run: |
+          npm run lint
+          npm test
