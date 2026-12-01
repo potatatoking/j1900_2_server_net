@@ -283,7 +283,8 @@ function ownFriendRows() {
     ['Name', ownFriendProfile.name],
     ['Link', ownFriendProfile.link],
     ['Image', ownFriendProfile.avatar],
-    ['Description', ownFriendProfile.descr]
+    ['Description', ownFriendProfile.descr],
+    ['RSS', new URL('rss.xml', ownFriendProfile.link).href]
   ];
 }
 function ownFriendYaml() {
@@ -310,7 +311,7 @@ function friendCard(friend, review = false) {
 function friendsPage() {
   const published = shuffleFriends(state.friends.filter(item => item.status === 'published'));
   const pending = state.friends.filter(item => item.status === 'pending');
-  return `<div class="container page-friends">${pageHead('FRIENDS & LITTLE WORLDS', '友链花园', '把喜欢的小站种在这里，让有趣的灵魂沿着链接相遇。', '<button class="btn friend-apply" type="button" data-action="new-friend">✧ 留下你的小站</button>')}<div class="friends-intro"><span>一条链接，一次新的相遇。</span><div class="friends-order"><small>${published.length} 个小世界，随机相遇。</small><button class="quiet-button" type="button" data-action="shuffle-friends" ${published.length < 2 ? 'disabled' : ''}>换个顺序 ↻</button></div></div><section class="friends-grid" aria-label="已收录的友链">${published.length ? published.map(item => friendCard(item)).join('') : '<div class="friends-empty"><span aria-hidden="true">✳</span><h2>花园正在等第一位朋友</h2><p>带着你的小站来坐坐，写下我们相遇的第一笔。</p><button class="quiet-button" data-action="new-friend">申请成为友链 ↗</button></div>'}</section>${state.admin ? `<section class="friends-review"><h2>待审核 <small>${pending.length}</small></h2><p>审核通过后，站点才会出现在公开花园中。已发布友链可在编辑中下架。</p><div class="friends-grid">${pending.length ? pending.map(item => friendCard(item, true)).join('') : '<p>目前没有待审核的申请。</p>'}</div></section>` : ''}<aside class="friends-note"><div><span class="journal-kicker">LET’S EXCHANGE A LINK</span><h2>也欢迎把土豆种进你的花园</h2><div class="own-friend-heading"><span class="friend-avatar"><img src="${esc(previewImage(ownFriendProfile.avatar))}" alt="个人记事簿头像" loading="lazy" referrerpolicy="no-referrer" data-friend-avatar><span hidden>土</span></span><p>${esc(ownFriendProfile.name)}<br>${esc(ownFriendProfile.descr)}</p></div><a class="friend-site-url" href="${esc(ownFriendProfile.link)}" target="_blank" rel="noopener noreferrer">${esc(ownFriendProfile.link)}</a><div class="friend-exchange-code" id="own-friend-yaml" tabindex="0" aria-label="本站友链资料">${ownFriendRows().map(([label, value]) => `<div class="friend-exchange-row"><span class="friend-exchange-key">${esc(label)}：</span><span class="friend-exchange-val">${esc(value)}</span></div>`).join('')}</div><button class="quiet-button" type="button" data-action="copy-friend-profile">复制友链资料</button></div><div><h3>申请前的小约定</h3><p>请填写能正常访问的个人站点、简短介绍，并填写图片网址或上传一张图片（选填）。友善交流，认真记录；访客申请经站长审核后展示。</p><button class="quiet-button" data-action="new-friend">${state.admin ? '管理员也可以直接提交 ↗' : '留下你的小站 ↗'}</button></div></aside>${searchPanel()}</div>`;
+  return `<div class="container page-friends">${pageHead('FRIENDS & LITTLE WORLDS', '友链花园', '把喜欢的小站种在这里，让有趣的灵魂沿着链接相遇。', '<button class="btn friend-apply" type="button" data-action="new-friend">✧ 留下你的小站</button>')}<div class="friends-intro"><span>一条链接，一次新的相遇。</span><div class="friends-order"><small>${published.length} 个小世界，随机相遇。</small><button class="quiet-button" type="button" data-action="shuffle-friends" ${published.length < 2 ? 'disabled' : ''}>换个顺序 ↻</button></div></div><section class="friends-grid" aria-label="已收录的友链">${published.length ? published.map(item => friendCard(item)).join('') : '<div class="friends-empty"><span aria-hidden="true">✳</span><h2>花园正在等第一位朋友</h2><p>带着你的小站来坐坐，写下我们相遇的第一笔。</p><button class="quiet-button" data-action="new-friend">申请成为友链 ↗</button></div>'}</section>${state.admin ? `<section class="friends-review"><h2>待审核 <small>${pending.length}</small></h2><p>审核通过后，站点才会出现在公开花园中。已发布友链可在编辑中下架。</p><div class="friends-grid">${pending.length ? pending.map(item => friendCard(item, true)).join('') : '<p>目前没有待审核的申请。</p>'}</div></section>` : ''}<aside class="friends-note"><div><span class="journal-kicker">LET’S EXCHANGE A LINK</span><h2>也欢迎把土豆种进你的花园</h2><div class="own-friend-heading"><span class="friend-avatar"><img src="${esc(previewImage(ownFriendProfile.avatar))}" alt="个人记事簿头像" loading="lazy" referrerpolicy="no-referrer" data-friend-avatar><span hidden>土</span></span><p>${esc(ownFriendProfile.name)}<br>${esc(ownFriendProfile.descr)}</p></div><a class="friend-site-url" href="${esc(ownFriendProfile.link)}" target="_blank" rel="noopener noreferrer">${esc(ownFriendProfile.link)}</a><a class="own-friend-rss" href="${esc(new URL('rss.xml', ownFriendProfile.link).href)}" target="_blank" rel="noopener noreferrer">RSS 订阅 <span aria-hidden="true">↗</span></a><div class="friend-exchange-code" id="own-friend-yaml" tabindex="0" aria-label="本站友链资料">${ownFriendRows().map(([label, value]) => `<div class="friend-exchange-row"><span class="friend-exchange-key">${esc(label)}：</span><span class="friend-exchange-val">${esc(value)}</span></div>`).join('')}</div><button class="quiet-button" type="button" data-action="copy-friend-profile">复制友链资料</button></div><div><h3>申请前的小约定</h3><p>请填写能正常访问的个人站点、简短介绍，并填写图片网址或上传一张图片（选填）。友善交流，认真记录；访客申请经站长审核后展示。</p><button class="quiet-button" data-action="new-friend">${state.admin ? '管理员也可以直接提交 ↗' : '留下你的小站 ↗'}</button></div></aside>${searchPanel()}</div>`;
 }
 function friendModal(friend = null) {
   const localImage = /^\/assets\/uploads\//.test(friend?.avatar || '');
@@ -413,9 +414,9 @@ function home() {
     ['life', 'LIFE JOURNAL', '生活日记', '收藏平凡日子的闪光', '01'],
     ['study', 'LEARNING NOTES', '学习手记', '记录一点一点的成长', '02'],
     ['work', 'WORK JOURNAL', '工作记录', '让想法慢慢成为现实', '03'],
-    ['about', 'ABOUT ME', '关于我', '一封写给新朋友的信', '04'],
-    ['talk', 'GUESTBOOK', '留言角', '在这里交换小小心事', '05'],
-    ['friends', 'FRIEND GARDEN', '友链花园', '与有趣的小站相遇', '06']
+    ['articles', 'PERSONAL ESSAYS', '个人文章', '把自己的想法慢慢写下来', '04'],
+    ['about', 'ABOUT ME', '关于我', '一封写给新朋友的信', '05'],
+    ['talk', 'GUESTBOOK', '留言角', '在这里交换小小心事', '06']
   ];
   return `<div class="journal-home">
     <section class="journal-hero" aria-labelledby="journal-title">
@@ -433,11 +434,10 @@ function home() {
         <span class="collage-note" id="artwork-note" aria-live="polite">${artwork[2]}</span>
       </div>
     </section>
-    <a class="article-directory-link" href="#articles"><span><small>PERSONAL ESSAYS / ${state.posts.filter(post => post.type === 'article').length} 篇文章</small><strong>个人文章</strong><em>把想法写下来，留给以后的自己。</em></span><span aria-hidden="true">↗</span></a>
     ${moodHistory()}
     <button class="opening-invitation" type="button" data-home-action="explore"><span class="opening-index">01 — THE BEGINNING</span><span>往下翻，故事才刚刚开始</span><span class="opening-down" aria-hidden="true">↓</span></button>
     <section class="journal-chapters" id="home-chapters" aria-labelledby="chapters-title" tabindex="-1"><div class="explore-heading"><div><span class="journal-kicker">FIND YOUR LITTLE CORNER</span><h2 id="chapters-title">目录</h2><p>想从哪一页开始？选一个角落，慢慢逛。</p></div><button class="random-note" type="button" data-home-action="random" ${state.posts.length ? '' : 'disabled'}><span aria-hidden="true">⚄</span> 随机翻一页 ↗</button></div>
-      <nav class="chapter-grid" aria-label="博客分类">${[chapters.slice(0, 2), chapters.slice(2, 4), chapters.slice(4)].map((book, bookIndex) => `<div class="chapter-book" role="group" aria-label="${['日常与成长', '工作与关于我', '相遇与交流'][bookIndex]}">${book.map(([page, en, title, caption, number]) => `<a class="chapter-link chapter-${page}" href="#${page}"><div class="chapter-meta"><span>${number} / ${en}</span><span class="chapter-arrow" aria-hidden="true">↗</span></div><h3>${title}</h3><p>${caption}</p><span class="chapter-count">${['life', 'study', 'work'].includes(page) ? `${state.posts.filter(post => postPage(post) === page).length} 篇记录` : page === 'talk' ? `${state.topics.length} 条留言` : '很高兴认识你'}</span><span class="book-page-number" aria-hidden="true">— ${number} —</span></a>`).join('')}</div>`).join('')}</nav><a class="friends-invitation" href="#friends"><span class="friends-invitation-art" aria-hidden="true">✳<i>✧</i></span><span><small>FRIENDS & LITTLE WORLDS · 05</small><strong>友链花园</strong><span>沿着一条链接，遇见另一个有趣的小世界。</span></span><span class="friends-invitation-arrow" aria-hidden="true">↗</span></a>
+      <nav class="chapter-grid" aria-label="博客分类">${[chapters.slice(0, 2), chapters.slice(2, 4), chapters.slice(4)].map((book, bookIndex) => `<div class="chapter-book" role="group" aria-label="${['日常与成长', '工作与想法', '相遇与交流'][bookIndex]}">${book.map(([page, en, title, caption, number]) => `<a class="chapter-link chapter-${page}" href="#${page}"><div class="chapter-meta"><span>${number} / ${en}</span><span class="chapter-arrow" aria-hidden="true">↗</span></div><h3>${title}</h3><p>${caption}</p><span class="chapter-count">${['life', 'study', 'work', 'articles'].includes(page) ? `${state.posts.filter(post => postPage(post) === page).length} 篇${page === 'articles' ? '文章' : '记录'}` : page === 'talk' ? `${state.topics.length} 条留言` : '很高兴认识你'}</span><span class="book-page-number" aria-hidden="true">— ${number} —</span></a>`).join('')}</div>`).join('')}</nav><a class="friends-invitation" href="#friends"><span class="friends-invitation-art" aria-hidden="true">✳<i>✧</i></span><span><small>FRIENDS & LITTLE WORLDS</small><strong>友链花园</strong><span>沿着一条链接，遇见另一个有趣的小世界。</span></span><span class="friends-invitation-arrow" aria-hidden="true">↗</span></a>
     </section>
     <section class="journal-latest" aria-labelledby="latest-title"><div class="journal-section-label"><h2 id="latest-title">最近碎片</h2><span>持续收集生活中的微光</span></div>
       <div class="journal-latest-grid"><div class="journal-entries">${latest.length ? latest.map((post, index) => `<a class="journal-entry" href="#${postPage(post)}?item=${encodeURIComponent(`post-${post.id}`)}"><span class="journal-entry-index">0${index + 1}</span><div><span class="journal-entry-category">${post.type === 'article' ? '个人文章' : post.type === 'life' ? '生活日记' : postPage(post) === 'work' ? '工作记录' : '学习手记'} · ${date(`${postDay(post)}T12:00:00`)}</span><h3>${esc(post.title)}</h3><p>${esc(post.content.slice(0, 76))}${post.content.length > 76 ? '…' : ''}</p></div><span aria-hidden="true">↗</span></a>`).join('') : '<p class="journal-empty">新的一页，等一个想记录的瞬间。</p>'}</div>
@@ -448,14 +448,15 @@ function home() {
   </div>`;
 }
 const fanPages = [
-  { id: 'home', title: '首页', en: 'THE BEGINNING', desc: '回到故事开始的地方，翻开下一页。', angle: 8 },
-  { id: 'life', title: '生活日记', en: 'LITTLE DAYS', desc: '把日常里的甜和暖，都悄悄收藏起来。', angle: 20 },
-  { id: 'study', title: '学习', en: 'LEARNING NOTES', desc: '读到的、想到的、试过的。', angle: 32 },
-  { id: 'work', title: '工作', en: 'WORK JOURNAL', desc: '正在做的项目，与认真完成的瞬间。', angle: 44 },
-  { id: 'articles', title: '文章', en: 'PERSONAL ESSAYS', desc: '留一点篇幅，写自己的想法。', angle: 56 },
-  { id: 'about', title: '关于我', en: 'NICE TO MEET YOU', desc: '你好呀，很高兴在这里与你相遇。', angle: 68 },
-  { id: 'talk', title: '留言角', en: 'LET’S TALK', desc: '选一个小小话题，慢慢聊。', angle: 80 }
-];
+  { id: 'home', title: '首页', en: 'THE BEGINNING', desc: '回到故事开始的地方，翻开下一页。' },
+  { id: 'life', title: '生活日记', en: 'LITTLE DAYS', desc: '把日常里的甜和暖，都悄悄收藏起来。' },
+  { id: 'study', title: '学习', en: 'LEARNING NOTES', desc: '读到的、想到的、试过的。' },
+  { id: 'work', title: '工作', en: 'WORK JOURNAL', desc: '正在做的项目，与认真完成的瞬间。' },
+  { id: 'articles', title: '文章', en: 'PERSONAL ESSAYS', desc: '留一点篇幅，写自己的想法。' },
+  { id: 'about', title: '关于我', en: 'NICE TO MEET YOU', desc: '你好呀，很高兴在这里与你相遇。' },
+  { id: 'talk', title: '留言角', en: 'LET’S TALK', desc: '选一个小小话题，慢慢聊。' },
+  { id: 'friends', title: '友链', en: 'FRIENDS & LITTLE WORLDS', desc: '沿着一条链接，遇见另一个有趣的小世界。' }
+].map((page, index, pages) => ({ ...page, angle: (index + .5) * 90 / pages.length }));
 let fanOpen = false;
 let fanSelection = 0;
 let fanPanelAnimation = null;
@@ -489,6 +490,7 @@ function fanPreviewContent(page) {
   if (['life', 'study', 'work', 'articles'].includes(page.id)) snippets = state.posts.filter(post => postPage(post) === page.id).sort(postOrder).slice(0, 2).map(post => ({ title: post.title, text: post.content.slice(0, 100) }));
   else if (page.id === 'talk') snippets = state.topics.slice(0, 2).map(topic => ({ title: topic.title, text: topic.content.slice(0, 100) }));
   else if (page.id === 'about') snippets = [{ title: state.profile?.name || '土豆', text: state.profile?.bio || state.profile?.intro || '' }];
+  else if (page.id === 'friends') snippets = state.friends.filter(friend => friend.status === 'published').slice(0, 2).map(friend => ({ title: friend.name, text: friend.description }));
   else snippets = [{ title: '个人记事簿', text: '生活、学习与小小心事。' }];
   return `<div class="fan-preview-copy"><span>${page.en}</span><h2>${page.title}</h2><p>${page.desc}</p><div class="fan-preview-stories">${snippets.map(item => `<article><h3>${esc(item.title)}</h3><p>${esc(item.text)}</p></article>`).join('')}</div><small>滑动选页 · 松开前往</small></div>`;
 }
@@ -528,7 +530,7 @@ function openFanNavigation() {
   const start = panel.hidden ? { opacity: 0, transform: 'scale(.12) rotate(-30deg)' } : { opacity: getComputedStyle(panel).opacity, transform: getComputedStyle(panel).transform };
   fanPanelAnimation?.cancel();
   fanOpen = true;
-  panel.innerHTML = `${fanPaperArtwork()}<svg class="fan-arc" viewBox="0 0 300 300" aria-hidden="true"><path d="M36 0 A264 264 0 0 0 300 264"/></svg><span class="fan-caption">一扇 · 一页</span>${fanPages.map((page, index) => { const point = fanPoint(page.angle); return `<button class="fan-page" type="button" data-fan-page="${page.id}" style="left:${point.x / 3}%;top:${point.y / 3}%" ${page.id === route() ? 'aria-current="page"' : ''}><small aria-hidden="true">0${index + 1}</small><span>${page.title}</span></button>`; }).join('')}<button type="button" class="fan-knob" role="slider" aria-label="滑动选择页面，回车进入" aria-valuemin="0" aria-valuemax="${fanPages.length - 1}" aria-valuenow="0"><svg class="fan-charm" viewBox="0 0 44 64" aria-hidden="true"><defs><radialGradient id="fan-charm-jade" cx="35%" cy="25%" r="80%"><stop stop-color="#fffaf0"/><stop offset=".55" stop-color="#f3d5dd"/><stop offset="1" stop-color="#c998b3"/></radialGradient></defs><circle class="charm-focus-ring" cx="22" cy="23" r="21"/><path class="charm-cord" d="M22 36v10"/><g class="charm-fringe"><ellipse cx="22" cy="47" rx="3" ry="3.5"/><path d="M19 50q-2 5-2 10 5 3 10 0 0-5-2-10Z"/><path class="charm-threads" d="m20 51-1 9m3-9v10m2-10 1 9"/></g><g class="charm-flower"><path transform="rotate(0 22 23)" d="M22 24C10 19 13 7 22 7S34 19 22 24Z"/><path transform="rotate(72 22 23)" d="M22 24C10 19 13 7 22 7S34 19 22 24Z"/><path transform="rotate(144 22 23)" d="M22 24C10 19 13 7 22 7S34 19 22 24Z"/><path transform="rotate(216 22 23)" d="M22 24C10 19 13 7 22 7S34 19 22 24Z"/><path transform="rotate(288 22 23)" d="M22 24C10 19 13 7 22 7S34 19 22 24Z"/><g class="charm-veins"><path transform="rotate(0 22 23)" d="M22 19v-6"/><path transform="rotate(72 22 23)" d="M22 19v-6"/><path transform="rotate(144 22 23)" d="M22 19v-6"/><path transform="rotate(216 22 23)" d="M22 19v-6"/><path transform="rotate(288 22 23)" d="M22 19v-6"/></g><circle class="charm-heart" cx="22" cy="23" r="4"/><circle class="charm-glint" cx="20.8" cy="21.8" r="1.2"/></g></svg></button><p class="fan-help">轻移扇坠<br>松开翻页</p>`;
+  panel.innerHTML = `${fanPaperArtwork()}<svg class="fan-arc" viewBox="0 0 300 300" aria-hidden="true"><path d="M36 0 A264 264 0 0 0 300 264"/></svg><span class="fan-caption">一扇 · 一页</span>${fanPages.map((page, index) => { const point = fanPoint(page.angle); return `<button class="fan-page" type="button" data-fan-page="${page.id}" style="--fan-angle:${page.angle}deg;left:${point.x / 3}%;top:${point.y / 3}%" ${page.id === route() ? 'aria-current="page"' : ''}><small aria-hidden="true">0${index + 1}</small><span>${page.title}</span></button>`; }).join('')}<button type="button" class="fan-knob" role="slider" aria-label="滑动选择页面，回车进入" aria-valuemin="0" aria-valuemax="${fanPages.length - 1}" aria-valuenow="0"><svg class="fan-charm" viewBox="0 0 44 64" aria-hidden="true"><defs><radialGradient id="fan-charm-jade" cx="35%" cy="25%" r="80%"><stop stop-color="#fffaf0"/><stop offset=".55" stop-color="#f3d5dd"/><stop offset="1" stop-color="#c998b3"/></radialGradient></defs><circle class="charm-focus-ring" cx="22" cy="23" r="21"/><path class="charm-cord" d="M22 36v10"/><g class="charm-fringe"><ellipse cx="22" cy="47" rx="3" ry="3.5"/><path d="M19 50q-2 5-2 10 5 3 10 0 0-5-2-10Z"/><path class="charm-threads" d="m20 51-1 9m3-9v10m2-10 1 9"/></g><g class="charm-flower"><path transform="rotate(0 22 23)" d="M22 24C10 19 13 7 22 7S34 19 22 24Z"/><path transform="rotate(72 22 23)" d="M22 24C10 19 13 7 22 7S34 19 22 24Z"/><path transform="rotate(144 22 23)" d="M22 24C10 19 13 7 22 7S34 19 22 24Z"/><path transform="rotate(216 22 23)" d="M22 24C10 19 13 7 22 7S34 19 22 24Z"/><path transform="rotate(288 22 23)" d="M22 24C10 19 13 7 22 7S34 19 22 24Z"/><g class="charm-veins"><path transform="rotate(0 22 23)" d="M22 19v-6"/><path transform="rotate(72 22 23)" d="M22 19v-6"/><path transform="rotate(144 22 23)" d="M22 19v-6"/><path transform="rotate(216 22 23)" d="M22 19v-6"/><path transform="rotate(288 22 23)" d="M22 19v-6"/></g><circle class="charm-heart" cx="22" cy="23" r="4"/><circle class="charm-glint" cx="20.8" cy="21.8" r="1.2"/></g></svg></button><p class="fan-help">轻移扇坠<br>松开翻页</p>`;
   panel.hidden = false;
   root.classList.add('is-open');
   const toggle = root.querySelector('#fan-toggle');
@@ -932,7 +934,7 @@ function stopBookPageFlip() {
   bookPageFlip = null;
   active.commitFinal?.();
   active.animation?.cancel?.();
-  if (active.leaf) { active.leaf.hidden = true; active.leaf.innerHTML = ''; }
+  if (active.leaf) { active.leaf.hidden = true; active.leaf.querySelectorAll('.book-leaf-face').forEach(face => { face.innerHTML = ''; }); }
 }
 function stopBookAnimations() {
   bookEntrance?.cover?.cancel?.();
@@ -1020,6 +1022,11 @@ function readingBookModal(id, options = {}) {
 function turnBookSpread(delta, targetSpread = null) {
   const spreadEl = modal.querySelector?.('.reading-book-spread');
   if (!spreadEl) return;
+  if (bookPageFlip?.spreadEl === spreadEl) {
+    const base = bookPageFlip.pending ?? Number(spreadEl.dataset.spread);
+    bookPageFlip.pending = Math.max(0, Math.min(bookPageFlip.total - 1, targetSpread === null ? base + delta : targetSpread));
+    return;
+  }
   stopBookPageFlip();
   const id = spreadEl.dataset.bookId;
   const book = id === 'current' ? state.readingPlan : state.readingHistory.find(item => item.id === id);
@@ -1043,9 +1050,38 @@ function turnBookSpread(delta, targetSpread = null) {
   const newRightHtml = renderBookPageInner(nxt.right, book, id, nxt.rightNum, nxt.totalPages, 'right', nextIndex, spreads.length);
   const forward = nextIndex > currentIndex;
   spreadEl.dataset.spread = String(nextIndex);
-  if (!leaf?.animate || motionReduced() || window.matchMedia?.('(max-width:720px)')?.matches) {
+  const narrow = window.matchMedia?.('(max-width:720px)')?.matches;
+  if (!leaf?.animate || motionReduced()) {
     leftEl.innerHTML = newLeftHtml;
     rightEl.innerHTML = newRightHtml;
+    return;
+  }
+  const focused = document.activeElement;
+  const focusAction = focused?.closest?.('.book-turn-btn')?.dataset.action;
+  function finish(record) {
+    if (bookPageFlip !== record) return;
+    bookPageFlip = null;
+    record.commitFinal();
+    record.leaf.hidden = true;
+    record.animation.cancel();
+    if (frontFace) frontFace.innerHTML = '';
+    if (backFace) backFace.innerHTML = '';
+    if (!modal.open || !spreadEl.isConnected) return;
+    if (focusAction && (document.activeElement === document.body || document.activeElement === focused)) {
+      spreadEl.querySelector(`[data-action="${focusAction}"]:not(:disabled)`)?.focus({preventScroll:true});
+    }
+    if (record.pending !== undefined) turnBookSpread(0, record.pending);
+  }
+  if (narrow) {
+    leftEl.innerHTML = newLeftHtml; rightEl.innerHTML = newRightHtml;
+    const pages = spreadEl.querySelector('.book-spread-pages');
+    const animation = pages.animate([
+      {opacity:.35, transform:`translateX(${forward ? 14 : -14}px) rotateY(${forward ? -3 : 3}deg)`},
+      {opacity:1, transform:'translateX(0) rotateY(0deg)'}
+    ], {duration:240, easing:'cubic-bezier(.22,1,.36,1)', fill:'both'});
+    const record = {animation, leaf, spreadEl, commitFinal:()=>{}, mobile:true, total:spreads.length};
+    bookPageFlip = record;
+    animation.finished.catch(()=>{}).finally(()=>finish(record));
     return;
   }
   let commitFinal;
@@ -1060,29 +1096,23 @@ function turnBookSpread(delta, targetSpread = null) {
     leftEl.innerHTML = newLeftHtml;
     commitFinal = () => { rightEl.innerHTML = newRightHtml; };
   }
+  leaf.inert = true;
   leaf.hidden = false;
   const keyframes = forward
     ? [
         { transform: 'rotateY(0deg)' },
-        { transform: 'rotateY(-90deg)', offset: 0.5 },
+        { transform: 'translateZ(16px) rotateY(-90deg)', offset: 0.5 },
         { transform: 'rotateY(-180deg)' }
       ]
     : [
         { transform: 'rotateY(-180deg)' },
-        { transform: 'rotateY(-90deg)', offset: 0.5 },
+        { transform: 'translateZ(16px) rotateY(-90deg)', offset: 0.5 },
         { transform: 'rotateY(0deg)' }
       ];
-  const animation = leaf.animate(keyframes, { duration: 540, easing: 'cubic-bezier(.26,.08,.2,1)' });
-  const record = { animation, leaf, commitFinal };
+  const animation = leaf.animate(keyframes, { duration: 460, easing: 'cubic-bezier(.35,.05,.25,1)', fill: 'both' });
+  const record = { animation, leaf, commitFinal, spreadEl, total:spreads.length };
   bookPageFlip = record;
-  animation.finished.catch(() => {}).finally(() => {
-    if (bookPageFlip !== record) return;
-    bookPageFlip = null;
-    commitFinal();
-    leaf.hidden = true;
-    frontFace.innerHTML = '';
-    backFace.innerHTML = '';
-  });
+  animation.finished.catch(() => {}).finally(() => finish(record));
 }
 function updateBookCoverPreview(form) {
   if (!form) return;

@@ -26,57 +26,67 @@ function harness(reduced = false) {
   return {run,knob,commits,captures,dispatch};
 }
 test('fan drag previews the nearest existing page and keeps the charm on its page position',()=>{
-  const h=harness();h.dispatch('pointerdown',44);h.dispatch('pointermove',49);
+  const h=harness();h.dispatch('pointerdown',39.375);h.dispatch('pointermove',44);
   assert.equal(h.run('fanSelection'),3);
-  h.dispatch('pointermove',50.5);assert.equal(h.run('fanSelection'),4);
-  const expected=h.run('fanPoint(56,264)');
+  h.dispatch('pointermove',45.1);assert.equal(h.run('fanSelection'),4);
+  const expected=h.run('fanPoint(fanPages[4].angle,264)');
   assert.ok(Math.abs(parseFloat(h.knob.style.left)-expected.x/3)<.001);
   assert.ok(Math.abs(parseFloat(h.knob.style.top)-expected.y/3)<.001);
   assert.equal(h.commits.length,0);
 });
 test('releasing a moved fan enters the selected page immediately; taps and cancelled drags do not',()=>{
-  const h=harness();h.dispatch('pointerdown',44);h.dispatch('pointermove',53);h.dispatch('pointerup',53);
+  const h=harness();h.dispatch('pointerdown',39.375);h.dispatch('pointermove',49);h.dispatch('pointerup',49);
   assert.deepEqual(h.commits,['articles']);
-  const tap=harness();tap.dispatch('pointerdown',44);tap.dispatch('pointermove',44.1);tap.dispatch('pointerup',44.1);assert.deepEqual(tap.commits,[]);
-  const cancelled=harness();cancelled.dispatch('pointerdown',44);cancelled.dispatch('pointermove',65);cancelled.dispatch('pointercancel',65);cancelled.dispatch('pointerup',65);assert.deepEqual(cancelled.commits,[]);
+  const tap=harness();tap.dispatch('pointerdown',39.375);tap.dispatch('pointermove',39.475);tap.dispatch('pointerup',39.475);assert.deepEqual(tap.commits,[]);
+  const cancelled=harness();cancelled.dispatch('pointerdown',39.375);cancelled.dispatch('pointermove',60);cancelled.dispatch('pointercancel',60);cancelled.dispatch('pointerup',60);assert.deepEqual(cancelled.commits,[]);
 });
-test('restored fan retains all seven pages, keyboard endpoints and reduced-motion navigation',()=>{
-  const h=harness(true);assert.equal(h.run('fanPages.length'),7);
-  h.dispatch('keydown',44,{key:'Home'});assert.equal(h.run('fanSelection'),0);
-  h.dispatch('keydown',44,{key:'End'});assert.equal(h.run('fanSelection'),6);
-  h.dispatch('keydown',44,{key:'Enter'});assert.deepEqual(h.commits,['talk']);
+test('restored fan retains all eight pages, keyboard endpoints and reduced-motion navigation',()=>{
+  const h=harness(true);assert.equal(h.run('fanPages.length'),8);
+  h.dispatch('keydown',39.375,{key:'Home'});assert.equal(h.run('fanSelection'),0);
+  h.dispatch('keydown',39.375,{key:'End'});assert.equal(h.run('fanSelection'),7);
+  h.dispatch('keydown',39.375,{key:'Enter'});assert.deepEqual(h.commits,['friends']);
 });
 
 test('fast releases use their final position even without an intervening move',()=>{
-  const h=harness();h.dispatch('pointerdown',44);
+  const h=harness();h.dispatch('pointerdown',39.375);
   assert.deepEqual(h.captures,[1]);
-  h.dispatch('pointerup',68);
+  h.dispatch('pointerup',61.875);
   assert.deepEqual(h.commits,['about']);
-  const lastMove=harness();lastMove.dispatch('pointerdown',44);lastMove.dispatch('pointermove',56);lastMove.dispatch('pointerup',80);
+  const lastMove=harness();lastMove.dispatch('pointerdown',39.375);lastMove.dispatch('pointermove',50.625);lastMove.dispatch('pointerup',73.125);
   assert.deepEqual(lastMove.commits,['talk']);
 });
 test('secondary touches cannot steal or cancel an active drag',()=>{
-  const h=harness();h.dispatch('pointerdown',44);
-  h.dispatch('pointerdown',20,{pointerId:2,isPrimary:false});
-  h.dispatch('pointercancel',20,{pointerId:2});
-  h.dispatch('pointerup',68);
+  const h=harness();h.dispatch('pointerdown',39.375);
+  h.dispatch('pointerdown',16.875,{pointerId:2,isPrimary:false});
+  h.dispatch('pointercancel',16.875,{pointerId:2});
+  h.dispatch('pointerup',61.875);
   assert.deepEqual(h.commits,['about']);
   assert.deepEqual(h.captures,[1]);
 });
 test('lost capture clears a gesture and the next drag still works',()=>{
-  const h=harness();h.dispatch('pointerdown',44);h.dispatch('pointermove',56);h.dispatch('lostpointercapture',56);h.dispatch('pointerup',68);
+  const h=harness();h.dispatch('pointerdown',39.375);h.dispatch('pointermove',50.625);h.dispatch('lostpointercapture',50.625);h.dispatch('pointerup',61.875);
   assert.deepEqual(h.commits,[]);
-  h.dispatch('pointerdown',44);h.dispatch('pointerup',68);
+  h.dispatch('pointerdown',39.375);h.dispatch('pointerup',61.875);
   assert.deepEqual(h.commits,['about']);
 });
 
 test('drag clicks cannot override a selection and a fresh toggle tap still opens the fan',()=>{
-  const h=harness();h.dispatch('pointerdown',44);h.dispatch('pointerup',68);
-  h.dispatch('click',44,{detail:1,target:{closest:s=>s==='[data-fan-page]'?{dataset:{fanPage:'work'}}:null}});
+  const h=harness();h.dispatch('pointerdown',39.375);h.dispatch('pointerup',61.875);
+  h.dispatch('click',39.375,{detail:1,target:{closest:s=>s==='[data-fan-page]'?{dataset:{fanPage:'work'}}:null}});
   assert.deepEqual(h.commits,['about']);
-  const fresh=harness();fresh.dispatch('pointerdown',44);fresh.dispatch('pointerup',68);
+  const fresh=harness();fresh.dispatch('pointerdown',39.375);fresh.dispatch('pointerup',61.875);
   fresh.run('openFanNavigation=()=>commits.push("opened");fanOpen=false');
   const toggle={closest:s=>s==='#fan-toggle'?{}:null};
-  fresh.dispatch('pointerdown',0,{target:toggle});fresh.dispatch('click',0,{target:toggle,detail:1});
+  fresh.dispatch('pointerdown',0.0,{target:toggle});fresh.dispatch('click',0.0,{target:toggle,detail:1});
   assert.deepEqual(fresh.commits,['about','opened']);
+});
+
+// Both direct release and keyboard End must reach the new final leaf.
+test('last friend leaf is reachable by dragging and previews only published friends',()=>{
+  const h=harness();h.dispatch('pointerdown',39.375);h.dispatch('pointerup',89);
+  assert.deepEqual(h.commits,['friends']);
+  h.run("state.friends=[{status:'pending',name:'Private pending',description:'Hidden draft'},{status:'published',name:'Friend <garden>',description:'Hello & welcome'}]");
+  const preview=h.run("fanPreviewContent(fanPages.at(-1))");
+  assert.match(preview,/Friend &lt;garden&gt;/);assert.match(preview,/Hello &amp; welcome/);
+  assert.doesNotMatch(preview,/Private pending|Hidden draft/);
 });

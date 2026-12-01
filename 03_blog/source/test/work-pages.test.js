@@ -105,9 +105,15 @@ test('article direct paths, home entry, fan navigation and editor expose the cor
   const { run, context, node } = await setup();
   context.location.hash = ''; context.location.pathname = '/articles';
   assert.equal(run('route()'), 'articles');
-  assert.match(run('home()'), /class="article-directory-link" href="#articles"/);
+  run("state.posts.push({id:'essay',type:'article',title:'我的想法',content:'随笔正文',createdAt:'2026-12-01T12:00:00Z'})");
+  assert.match(run('home()'), /class="chapter-link chapter-articles" href="#articles"/);
   assert.equal(run("fanPages.filter(p=>p.id==='articles').length"), 1);
-  assert.equal(run('fanPages.length'), 7);
+  const home = run('home()');
+  assert.equal((home.match(/class="chapter-book"/g)||[]).length, 3);
+  assert.match(home, /PERSONAL ESSAYS[\s\S]*?个人文章[\s\S]*?1 篇文章/);
+  assert.doesNotMatch(home, /class="article-directory-link"/);
+  assert.equal(run("fanPages.at(-1).id"), 'friends');
+  assert.equal(run('fanPages.length'), 8);
   run("state.admin=true; window.BlogWriter={open(options){ globalThis.openedWriter=options; }};postModal('article')");
   assert.equal(run('openedWriter.type'), 'article');
   assert.doesNotMatch(node.innerHTML, /id="post-section"/);
