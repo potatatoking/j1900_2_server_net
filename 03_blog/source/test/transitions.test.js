@@ -164,7 +164,7 @@ test('fan labels preview study on hover, focus and touch before navigation', () 
     const h = harness();
     vm.runInContext("fanOpen = true; fanSelection = 1; selectFanPage = index => { fanSelection = index; commits.push(fanPages[index].id); }", h.context);
     const item = { dataset: { fanPage: 'study' } };
-    const target = { closest: selector => selector === '[data-fan-page]' ? item : selector === '#fan-panel' ? {} : null };
+    const target = { closest: selector => selector === '[data-fan-page]' ? item : selector === '#fan-panel' ? { setPointerCapture() {} } : null };
     for (const callback of h.handlers[action]) callback({ target, pointerType: action === 'pointerdown' ? 'touch' : 'mouse', button: 0, pointerId: 1, clientX: 100, clientY: 100 });
     assert.deepEqual(h.commits, ['study'], action);
     assert.equal(h.context.location.hash, '', 'preview must not navigate before confirmation');

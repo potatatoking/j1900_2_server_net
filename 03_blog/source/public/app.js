@@ -613,6 +613,7 @@ async function blurPageTransition(commit) {
 }
 const fanRoot = !adminMode && document.querySelector('#fan-navigation');
 if (fanRoot) {
+  let suppressFanClick = false;
   const previewFanItem = target => {
     if (!fanOpen) return;
     const item = target.closest('[data-fan-page]');
@@ -625,33 +626,51 @@ if (fanRoot) {
   });
   fanRoot.addEventListener('focusin', event => previewFanItem(event.target));
   fanRoot.addEventListener('click', event => {
+    if (suppressFanClick && event.detail !== 0) {
+      suppressFanClick = false;
+      event.preventDefault();
+      return;
+    }
     if (event.target.closest('#fan-toggle')) return fanOpen ? closeFanNavigation() : openFanNavigation();
     const item = event.target.closest('[data-fan-page]');
     if (item) { selectFanPage(fanPages.findIndex(page => page.id === item.dataset.fanPage)); navigateFanSelection(); }
   });
-  fanRoot.addEventListener('pointerdown', event => {
-    const panel = event.target.closest('#fan-panel');
-    if (!panel || !fanOpen || event.button !== 0) return;
-    previewFanItem(event.target);
-    fanDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
-  });
-  fanRoot.addEventListener('pointermove', event => {
-    if (!fanDrag || event.pointerId !== fanDrag.id) return;
-    if (Math.hypot(event.clientX - fanDrag.x, event.clientY - fanDrag.y) < 6 && !fanDrag.moved) return;
-    if (!fanDrag.moved) document.querySelector('#fan-panel').setPointerCapture(event.pointerId);
+  const updateFanDrag = event => {
+    if (!fanDrag || event.pointerId !== fanDrag.id) return false;
+    if (!fanDrag.moved && Math.hypot(event.clientX - fanDrag.x, event.clientY - fanDrag.y) < 6) return false;
     fanDrag.moved = true;
     const rect = document.querySelector('#fan-panel').getBoundingClientRect();
     const angle = Math.atan2(event.clientY - rect.top, rect.right - event.clientX) * 180 / Math.PI;
     const nearest = fanPages.reduce((best, page, index) => Math.abs(page.angle - angle) < Math.abs(fanPages[best].angle - angle) ? index : best, 0);
     if (nearest !== fanSelection) selectFanPage(nearest);
+    return true;
+  };
+  fanRoot.addEventListener('pointerdown', event => {
+    if (!fanDrag) suppressFanClick = false;
+    const panel = event.target.closest('#fan-panel');
+    if (!panel || !fanOpen || fanDrag || event.isPrimary === false || event.button !== 0) return;
+    previewFanItem(event.target);
+    fanDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+    // Keep taps targeted at their button while retaining drags outside the fan.
+    const captureTarget = event.target.closest('button') || panel;
+    captureTarget.setPointerCapture(event.pointerId);
+  });
+  fanRoot.addEventListener('pointermove', event => {
+    if (updateFanDrag(event)) event.preventDefault();
   });
   fanRoot.addEventListener('pointerup', event => {
     if (!fanDrag || event.pointerId !== fanDrag.id) return;
-    const moved = fanDrag.moved;
+    // Mobile browsers may coalesce moves; the release position is authoritative.
+    const moved = updateFanDrag(event);
+    suppressFanClick = moved;
     fanDrag = null;
     if (moved) { event.preventDefault(); navigateFanSelection(); }
   });
-  fanRoot.addEventListener('pointercancel', () => { fanDrag = null; });
+  const cancelFanDrag = event => {
+    if (fanDrag?.id === event.pointerId) fanDrag = null;
+  };
+  fanRoot.addEventListener('pointercancel', cancelFanDrag);
+  fanRoot.addEventListener('lostpointercapture', cancelFanDrag);
   fanRoot.addEventListener('keydown', event => {
     if (event.key === 'Escape') { event.preventDefault(); closeFanNavigation(); }
     else if (event.target.closest('.fan-knob')) {
