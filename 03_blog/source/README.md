@@ -109,6 +109,6 @@ python scripts/generate-image-previews.py public/assets /path/to/uploads
 
 ## RSS 订阅
 
-本站订阅地址为 `/rss.xml`（兼容 `/feed.xml` 与 `/rss` 跳转），页脚提供 RSS 入口，浏览器可自动发现订阅。提供最近 50 篇已发布的生活、学习、工作、个人文章与更新日志摘要；不包含草稿、留言或后台资料。原文链接进入独立阅读页，记录 ID 保持稳定，支持 ETag 条件请求。
+本站订阅地址为 `/rss.xml`（兼容 `/feed.xml` 与 `/rss` 跳转），页脚提供 RSS 入口，浏览器可自动发现订阅。提供最近 50 条个人文章与项目（进行中、已完成）摘要；不包含生活日记、学习/工作手记、更新日志、草稿、留言或后台资料。原文链接进入独立阅读页，记录 ID 保持稳定，支持 ETag 条件请求。
 
 生产环境可设置 `BLOG_SITE_URL=https://你的公开域名`；未设置时使用访客分流配置的 `globalTarget`，本地开发使用 localhost 地址。不会使用请求 Host 或转发头生成订阅链接。
