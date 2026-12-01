@@ -204,9 +204,9 @@ async function paperTransition(commit, label, reverse = false, enabled = true) {
     commit();
     committed = true;
     paperAnimation = sheet.animate([
-      { transform: 'rotateY(0deg)', filter: 'brightness(1)' },
-      { transform: `rotateY(${angle * .6}deg)`, filter: 'brightness(.87)', offset: .62 },
-      { transform: `rotateY(${angle}deg)`, filter: 'brightness(.98)' }
+      { transform: 'rotateY(0deg)' },
+      { transform: `rotateY(${angle * .6}deg)`, offset: .62 },
+      { transform: `rotateY(${angle}deg)` }
     ], { duration: narrow ? 340 : 460, easing: 'cubic-bezier(.3,.05,.2,1)', fill: 'forwards' });
     await paperAnimation.finished;
   } catch (error) {
@@ -251,13 +251,16 @@ function revealSections() {
       revealObserver.unobserve(entry.target);
     }
   }, { threshold: .08 });
-  app.querySelectorAll('.chapter-link, .journal-entry, .journal-letter, .post-card, .topic').forEach((element, index) => {
-    // Already-visible content stays visible, including deep-linked articles.
-    if (element.getBoundingClientRect().top < window.innerHeight) return;
+  const items = app.querySelectorAll('.chapter-link, .journal-entry, .journal-letter, .post-card, .topic');
+  const viewportHeight = window.innerHeight;
+  // Measure before changing classes so long archives need only one layout pass.
+  const pending = Array.from(items, (element, index) => ({ element, index, top: element.getBoundingClientRect().top }));
+  for (const { element, index, top } of pending) {
+    if (top < viewportHeight) continue;
     element.style.setProperty('--reveal-delay', `${(index % 4) * 55}ms`);
     element.classList.add('reveal-item', 'reveal-pending');
     revealObserver.observe(element);
-  });
+  }
 }
 
 function setHomeSearch(open) {
@@ -519,8 +522,8 @@ function selectFanPage(index, preview = true) {
   layer.innerHTML = fanPreviewContent(page);
   fanPreviewAnimation?.cancel();
   if (layer.animate && !motionReduced()) fanPreviewAnimation = layer.animate([
-    { opacity: 0, transform: 'translateY(16px)', filter: 'blur(6px)' },
-    { opacity: 1, transform: 'translateY(0)', filter: 'blur(0)' }
+    { opacity: 0, transform: 'translateY(8px)' },
+    { opacity: 1, transform: 'translateY(0)' }
   ], { duration: 280, easing: 'cubic-bezier(.22,1,.36,1)' });
 }
 function openFanNavigation() {
@@ -595,18 +598,24 @@ async function blurPageTransition(commit) {
     const preview = document.querySelector('#fan-preview');
     const previewing = document.body.classList.contains('fan-previewing');
     fanPreviewAnimation?.cancel();
-    if (previewing && preview?.animate) fanPreviewAnimation = preview.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease-in', fill: 'forwards' });
-    blurNavigationAnimation = app.animate([{ opacity: previewing ? .24 : 1, filter: previewing ? 'blur(8px)' : 'blur(0)', transform: 'translateY(0)' }, { opacity: .4, filter: 'blur(14px)', transform: 'translateY(-8px)' }], { duration: 280, easing: 'ease-in-out', fill: 'forwards' });
+    const compact = window.matchMedia('(max-width: 700px)').matches;
+    const startOpacity = previewing ? .24 : 1;
+    const exitFrames = compact ? [{ opacity: startOpacity }, { opacity: .4 }] : [
+      { opacity: startOpacity, filter: previewing ? 'blur(8px)' : 'blur(0)', transform: 'translateY(0)' },
+      { opacity: .4, filter: 'blur(14px)', transform: 'translateY(-8px)' }
+    ];
+    if (previewing && preview?.animate) fanPreviewAnimation = preview.animate([{ opacity: 1 }, { opacity: 0 }], { duration: compact ? 120 : 220, easing: 'ease-in', fill: 'forwards' });
+    blurNavigationAnimation = app.animate(exitFrames, { duration: compact ? 120 : 280, easing: 'ease-in-out', fill: 'forwards' });
     await blurNavigationAnimation.finished;
     if (version !== paperVersion) return;
     blurNavigationAnimation.cancel();
     clearFanPreview();
     showDestination();
-    blurNavigationAnimation = app.animate([
+    blurNavigationAnimation = app.animate(compact ? [{ opacity: .4 }, { opacity: 1 }] : [
       { opacity: .4, filter: 'blur(14px)', transform: 'translateY(12px)' },
       { opacity: .8, filter: 'blur(6px)', transform: 'translateY(4px)', offset: .5 },
       { opacity: 1, filter: 'blur(0)', transform: 'translateY(0)' }
-    ], { duration: 480, easing: 'ease-out', fill: 'both' });
+    ], { duration: compact ? 180 : 480, easing: 'ease-out', fill: 'both' });
     await blurNavigationAnimation.finished;
   } catch {
     if (version === paperVersion && !committed) { clearFanPreview(); showDestination(); }
@@ -992,7 +1001,7 @@ let libraryExpanded = true;
 function readingHistoryView() {
   const books = state.readingHistory || [];
   const groups = Array.from({ length: Math.ceil(books.length / 5) }, (_, index) => books.slice(index * 5, index * 5 + 5));
-  return `<section class="reading-library ${libraryExpanded ? 'is-open' : ''}" id="reading-library" aria-labelledby="reading-library-title"><header class="reading-library-heading"><div><span class="study-kicker">THE BOOKS THAT STAY</span><h2 id="reading-library-title">历史书库 <i>✳</i></h2><p>翻开读过的书，也翻开当时的自己。</p></div><div class="library-controls"><span class="reading-library-count">${books.length} 本已读</span>${books.length ? `<button class="quiet-button library-toggle" data-action="toggle-library" aria-expanded="${libraryExpanded}" aria-controls="library-fans">${libraryExpanded ? '收拢书页' : '展开书页'} ↗</button>` : ''}</div></header>${books.length ? `<p class="library-guide">轻选一本，拿起翻阅 · 翻动书页查看心得与更新日志</p><div id="library-fans" ${libraryExpanded ? '' : 'inert'}>${groups.map((group, groupIndex) => `<div class="library-fan" aria-label="第 ${groupIndex + 1} 组藏书">${group.map((book, index) => {
+  return `<section class="reading-library ${libraryExpanded ? 'is-open' : ''}" id="reading-library" aria-labelledby="reading-library-title"><header class="reading-library-heading"><div><span class="study-kicker">THE BOOKS THAT STAY</span><h2 id="reading-library-title">历史书库<img class="paper-flower" src="./assets/garden-flower.svg" alt="" width="48" height="48"></h2><p>翻开读过的书，也翻开当时的自己。</p></div><div class="library-controls"><span class="reading-library-count">${books.length} 本已读</span>${books.length ? `<button class="quiet-button library-toggle" data-action="toggle-library" aria-expanded="${libraryExpanded}" aria-controls="library-fans">${libraryExpanded ? '收拢书页' : '展开书页'} ↗</button>` : ''}</div></header>${books.length ? `<p class="library-guide">轻选一本，拿起翻阅 · 翻动书页查看心得与更新日志</p><div id="library-fans" ${libraryExpanded ? '' : 'inert'}>${groups.map((group, groupIndex) => `<div class="library-fan" aria-label="第 ${groupIndex + 1} 组藏书">${group.map((book, index) => {
     const position = index - (group.length - 1) / 2;
     const cover = safeBookCover(book.cover);
     const tone = (groupIndex * 5 + index) % 4;
@@ -1042,10 +1051,7 @@ function turnBookSpread(delta, targetSpread = null) {
   const leaf = spreadEl.querySelector('.book-turning-leaf');
   const frontFace = leaf?.querySelector('.book-leaf-front');
   const backFace = leaf?.querySelector('.book-leaf-back');
-  const cur = spreads[currentIndex];
   const nxt = spreads[nextIndex];
-  const oldLeftHtml = renderBookPageInner(cur.left, book, id, cur.leftNum, cur.totalPages, 'left', currentIndex, spreads.length);
-  const oldRightHtml = renderBookPageInner(cur.right, book, id, cur.rightNum, cur.totalPages, 'right', currentIndex, spreads.length);
   const newLeftHtml = renderBookPageInner(nxt.left, book, id, nxt.leftNum, nxt.totalPages, 'left', nextIndex, spreads.length);
   const newRightHtml = renderBookPageInner(nxt.right, book, id, nxt.rightNum, nxt.totalPages, 'right', nextIndex, spreads.length);
   const forward = nextIndex > currentIndex;
@@ -1075,10 +1081,11 @@ function turnBookSpread(delta, targetSpread = null) {
   if (narrow) {
     leftEl.innerHTML = newLeftHtml; rightEl.innerHTML = newRightHtml;
     const pages = spreadEl.querySelector('.book-spread-pages');
+    const edge = forward ? 'left center' : 'right center';
     const animation = pages.animate([
-      {opacity:.35, transform:`translateX(${forward ? 14 : -14}px) rotateY(${forward ? -3 : 3}deg)`},
-      {opacity:1, transform:'translateX(0) rotateY(0deg)'}
-    ], {duration:240, easing:'cubic-bezier(.22,1,.36,1)', fill:'both'});
+      { opacity: .84, transformOrigin: edge, transform: `perspective(1100px) rotateY(${forward ? 6 : -6}deg) translateX(${forward ? 8 : -8}px)` },
+      { opacity: 1, transformOrigin: edge, transform: 'perspective(1100px) rotateY(0deg) translateX(0px)' }
+    ], { duration: 220, easing: 'cubic-bezier(.2,.65,.25,1)', fill: 'both' });
     const record = {animation, leaf, spreadEl, commitFinal:()=>{}, mobile:true, total:spreads.length};
     bookPageFlip = record;
     animation.finished.catch(()=>{}).finally(()=>finish(record));
@@ -1086,30 +1093,28 @@ function turnBookSpread(delta, targetSpread = null) {
   }
   let commitFinal;
   if (forward) {
-    frontFace.innerHTML = oldRightHtml;
+    frontFace.innerHTML = rightEl.innerHTML;
     backFace.innerHTML = newLeftHtml;
     rightEl.innerHTML = newRightHtml;
     commitFinal = () => { leftEl.innerHTML = newLeftHtml; };
   } else {
     frontFace.innerHTML = newRightHtml;
-    backFace.innerHTML = oldLeftHtml;
+    backFace.innerHTML = leftEl.innerHTML;
     leftEl.innerHTML = newLeftHtml;
     commitFinal = () => { rightEl.innerHTML = newRightHtml; };
   }
   leaf.inert = true;
   leaf.hidden = false;
-  const keyframes = forward
-    ? [
-        { transform: 'rotateY(0deg)' },
-        { transform: 'translateZ(16px) rotateY(-90deg)', offset: 0.5 },
-        { transform: 'rotateY(-180deg)' }
-      ]
-    : [
-        { transform: 'rotateY(-180deg)' },
-        { transform: 'translateZ(16px) rotateY(-90deg)', offset: 0.5 },
-        { transform: 'rotateY(0deg)' }
-      ];
-  const animation = leaf.animate(keyframes, { duration: 460, easing: 'cubic-bezier(.35,.05,.25,1)', fill: 'both' });
+  // Keep the inner edge on the spine throughout the turn in either direction.
+  const keyframes = [
+    { transform: 'rotateY(0deg) skewY(0deg)' },
+    { transform: 'rotateY(-82deg) skewY(-1.4deg)', offset: .48 },
+    { transform: 'rotateY(-180deg) skewY(0deg)' }
+  ];
+  const animation = leaf.animate(keyframes, {
+    direction: forward ? 'normal' : 'reverse',
+    duration: 420, easing: 'cubic-bezier(.42,.08,.42,.98)', fill: 'both'
+  });
   const record = { animation, leaf, commitFinal, spreadEl, total:spreads.length };
   bookPageFlip = record;
   animation.finished.catch(() => {}).finally(() => finish(record));
@@ -1532,7 +1537,7 @@ function postImageGallery(images = []) {
   return images.length ? `<div class="post-images ${images.length === 1 ? 'is-single' : 'is-multiple'}">${images.map((url, index) => `<a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(previewImage(url))}" alt="动态配图 ${index + 1}（点击查看原图）" loading="lazy" decoding="async"></a>`).join('')}</div>` : '';
 }
 function imageDraft(url) {
-  return `<div class="image-draft" data-src="${esc(url)}"><img src="${esc(url)}" alt="待发布的配图"><button type="button" data-crop-image aria-label="裁剪图片" title="裁剪图片">✂</button><button type="button" data-remove-image aria-label="移除图片" title="移除图片">×</button></div>`;
+  return `<div class="image-draft" data-src="${esc(url)}"><img src="${esc(url)}" alt="待发布的配图"><button type="button" data-crop-image aria-label="裁剪图片" title="裁剪图片">✂</button><button type="button" data-remove-image aria-label="移除图片" title="移除图片"><span class="close-mark" aria-hidden="true"></span></button></div>`;
 }
 function postImageEditor(images = []) {
   return `<label for="post-images">图片（最多 9 张，每张不超过 5 MB）</label><input class="field" id="post-images" type="file" accept="image/png,image/jpeg,image/webp" multiple aria-describedby="post-image-error"><div class="image-drafts">${images.map(imageDraft).join('')}</div><p id="post-image-error" class="form-error" role="alert"></p>`;

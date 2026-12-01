@@ -46,8 +46,17 @@ test('draft privacy, conflict handling, safe documents, visitor rich replies and
   assert.equal(image.status,201);
   saved=await call('/api/drafts/test','PUT',{...draft,revision:1,attachments:[docId],sourceUrl:'https://example.com/article',document:[...draft.document,{type:'img',src:image.body.url,alt:'inline'}]},cookie);
   assert.equal(saved.status,200);
+  const postHeaders = await fetch(base + '/api/posts', { method: 'HEAD' });
+  const tag = postHeaders.headers.get('etag');
+  assert.ok(tag);
+  const revalidate = () => fetch(base + '/api/posts', { headers: { 'If-None-Match': tag } });
+  assert.equal((await revalidate()).status, 304);
   const published=await call('/api/drafts/test/publish','POST',{revision:2},cookie);
   assert.equal(published.status,200);const post=published.body;
+  const changed = await revalidate();
+  assert.equal(changed.status, 200);
+  assert.ok((await changed.json()).some(item => item.id === post.id));
+  assert.notEqual(changed.headers.get('etag'), tag);
   assert.equal(post.document.at(-1).src,image.body.url);
   assert.equal((await call('/api/drafts','GET',undefined,cookie)).body.length,0);
   const download=await fetch(base+'/api/documents/'+docId);assert.equal(download.status,200);assert.equal(await download.text(),'Document text');assert.match(download.headers.get('content-disposition'),/^attachment/);

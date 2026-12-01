@@ -23,7 +23,7 @@ test('post images upload, validate, persist and can be removed', async t => {
   await fs.copyFile(path.join(project, 'server.js'), path.join(dir, 'server.js'));
   await fs.writeFile(path.join(dir, 'package.json'), '{"type":"module"}');
   await fs.mkdir(path.join(dir, 'public'));
-  for (const file of ['index.html', 'admin.html']) await fs.copyFile(path.join(project, 'public', file), path.join(dir, 'public', file));
+  for (const file of ['index.html', 'admin.html', 'app.js']) await fs.copyFile(path.join(project, 'public', file), path.join(dir, 'public', file));
   const child = spawn(process.execPath, ['server.js'], { cwd: dir, env: { ...process.env, PORT: String(port), BLOG_ADMIN_PASSWORD: 'test-only-password' }, stdio: 'ignore' });
   t.after(async () => {
     child.kill();
@@ -39,6 +39,28 @@ test('post images upload, validate, persist and can be removed', async t => {
     const response = await fetch(`${base}${route}`, { method, headers: { ...(data ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}) }, body: data ? JSON.stringify(data) : undefined });
     return { status: response.status, data: await response.json(), cookie: response.headers.get('set-cookie') };
   };
+
+  await t.test('script compression negotiates the format and refreshes after a file change', async () => {
+    const script = path.join(dir, 'public', 'app.js');
+    const original = await fs.readFile(script, 'utf8');
+    const fetchScript = encoding => fetch(base + '/app.js', { headers: { 'Accept-Encoding': encoding } });
+    const zipped = await fetchScript('gzip');
+    assert.equal(zipped.headers.get('content-encoding'), 'gzip');
+    assert.equal(zipped.headers.get('vary'), 'Accept-Encoding');
+    assert.ok(Number(zipped.headers.get('content-length')) < Buffer.byteLength(original));
+    assert.equal(await zipped.text(), original);
+    const plain = await fetchScript('*;q=1, gzip;q=0');
+    assert.equal(plain.headers.get('content-encoding'), null);
+    assert.equal(await plain.text(), original);
+    const cached = await fetch(base + '/app.js', { headers: { 'If-None-Match': zipped.headers.get('etag'), 'Accept-Encoding': 'gzip' } });
+    assert.equal(cached.status, 304);
+    assert.equal(cached.headers.get('vary'), 'Accept-Encoding');
+    const updated = original + '\n// new revision';
+    await fs.writeFile(script, updated);
+    const fresh = await fetchScript('gzip');
+    assert.notEqual(fresh.headers.get('etag'), zipped.headers.get('etag'));
+    assert.equal(await fresh.text(), updated);
+  });
 
   const login = await call('/api/login', 'POST', { password: 'test-only-password' });
   const cookie = login.cookie.split(';')[0];
@@ -62,6 +84,13 @@ test('post images upload, validate, persist and can be removed', async t => {
   const previewHead = await fetch(`${base}${withPreview.data.url}?preview=1`, {method:'HEAD'});
   assert.equal(previewHead.headers.get('content-type'), 'image/webp');
   assert.equal((await previewHead.arrayBuffer()).byteLength, 0);
+  const previewTag = previewResponse.headers.get('etag');
+  assert.ok(previewTag);
+  assert.equal(previewHead.headers.get('etag'), previewTag);
+  assert.notEqual(originalResponse.headers.get('etag'), previewTag);
+  const unchanged = await fetch(`${base}${withPreview.data.url}?preview=1`, { headers: { 'If-None-Match': previewTag } });
+  assert.equal(unchanged.status, 304);
+  assert.equal((await unchanged.arrayBuffer()).byteLength, 0);
   const missingPreview = await fetch(`${base}${uploaded.data.url}?preview=1`);
   assert.equal(missingPreview.headers.get('content-type'), 'image/svg+xml');
   assert.match(await missingPreview.text(), /点击查看原图/);

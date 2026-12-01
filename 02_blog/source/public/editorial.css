@@ -600,9 +600,9 @@ body:not(.is-entry) .page-life .life-entry{padding:0 0 23px;border:0;border-bott
 .reading-library{margin:32px 0 58px;padding-top:28px;border-top:1px solid #d9c9d6;scroll-margin-top:28px}
 .reading-library-heading{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:20px}
 .reading-library-heading h2{font:500 30px/1.5 var(--font-serif);color:#77566c;margin:5px 0}
-.reading-library-heading h2 i{font-style:normal;color:#baa0b5;font-size:26px;margin-left:8px}
+.reading-library-heading h2 .paper-flower{width:.78em;height:.78em;margin-inline-start:.24em;vertical-align:baseline}
 .reading-library-heading p,.library-guide{font-size:12px;color:#9a8293;margin:0}
-.library-controls{display:flex;flex-direction:column;align-items:flex-end;gap:10px;flex-shrink:0}
+.library-controls{display:flex;flex-direction:column;align-items:center;gap:10px;flex-shrink:0}
 .reading-library-count{padding:8px 14px;border-radius:999px;background:#ebe1ed;color:#95779f;font-size:11px}
 .library-toggle{font-size:11px}.library-guide{text-align:center;font-size:10px;letter-spacing:.06em;margin:10px 0}
 .library-fan{--spread:clamp(42px,12vw,135px);position:relative;height:330px;isolation:isolate;perspective:1000px}
@@ -630,7 +630,7 @@ body:not(.is-entry) .page-life .life-entry{padding:0 0 23px;border:0;border-bott
 .library-empty-pages::before{content:'';position:absolute;inset:0;border:1px solid #d6c7d0;border-radius:inherit;background:#f3e9dc;transform:rotate(20deg);transform-origin:bottom;z-index:-1}
 .library-empty-scene h3{font:400 20px/1.6 var(--font-serif);color:#95788e}.library-empty-scene p{max-width:340px;font-size:12px;line-height:1.9;color:#a38a9b}
 .modal:has(.reading-detail){width:min(860px,calc(100vw - 28px));max-width:860px;padding:12px;border:1px solid #c3aebc;border-radius:14px;background:linear-gradient(135deg,#cfc0cc,#b8a2b2);box-shadow:0 24px 60px rgba(62,38,55,.28);perspective:1600px;overflow:visible}
-.modal:has(.reading-detail) .modal-close{top:18px;right:22px;z-index:8}
+.modal:has(.reading-detail) .modal-close{top:18px;right:22px;z-index:8;display:grid;place-items:center;width:32px;height:32px;padding:0;line-height:1}
 .modal:has(.reading-detail) .modal-status{margin:0 42px 8px 10px}
 .reading-book-spread{position:relative;perspective:1600px}
 .book-open-cover{position:absolute;inset:0;width:50%;left:50%;z-index:7;transform-origin:left center;backface-visibility:hidden;border-radius:4px 12px 12px 4px;overflow:hidden;border:1px solid #cfb7c9;box-shadow:14px 10px 36px rgba(62,38,55,.32);background:#eee3ef;pointer-events:none}
@@ -650,6 +650,12 @@ body:not(.is-entry) .page-life .life-entry{padding:0 0 23px;border:0;border-bott
 .book-turning-leaf[hidden]{display:none}
 .book-leaf-face{position:absolute;inset:0;backface-visibility:hidden;box-shadow:0 0 28px rgba(62,38,55,.18)}
 .book-leaf-front{transform:rotateY(0deg)}
+.book-leaf-face::after{content:'';position:absolute;inset:0;pointer-events:none;opacity:0;background:linear-gradient(90deg,#67485e4d,transparent 75%)}
+.book-leaf-back::after{background:linear-gradient(270deg,#67485e4d,transparent 75%)}
+@media(prefers-reduced-motion:no-preference){
+  .book-turning-leaf:not([hidden]) .book-leaf-face::after{animation:book-fold-shade 420ms ease-in-out}
+}
+@keyframes book-fold-shade{0%,100%{opacity:0}50%{opacity:1}}
 .book-leaf-back{transform:rotateY(180deg)}
 .book-page-ribbon{position:absolute;top:0;left:24px;width:14px;height:22px;background:linear-gradient(180deg,#b77b96,#9b607c);clip-path:polygon(0 0,100% 0,100% 100%,50% 76%,0 100%);box-shadow:0 2px 5px rgba(84,58,78,.2)}
 .reading-detail-head{display:flex;align-items:flex-start;gap:18px;margin-top:16px}
@@ -682,17 +688,16 @@ body:not(.is-entry) .page-life .life-entry{padding:0 0 23px;border:0;border-bott
 .book-turn-rewind{margin-top:12px}
 .book-page-footer{margin-top:auto;padding-top:12px;border-top:1px dashed #e5d5e1;display:flex;align-items:center;justify-content:center;gap:10px;font-size:11px;color:#a58c9e}
 .book-folio{font-variant-numeric:tabular-nums;font-size:11px;letter-spacing:.12em;color:#9b8093}
-.book-turn-btn{position:absolute;bottom:0;z-index:5;display:inline-flex;align-items:flex-end;gap:0;padding:0;border:0;background:transparent;color:#7b5871;cursor:pointer;transition:opacity .2s,color .2s}
-.book-turn-prev{left:0;padding:18px 18px 10px 36px}
-.book-turn-next{right:0;padding:18px 36px 10px 18px}
-.book-turn-label{font:500 11px/1 var(--font-serif);letter-spacing:.08em;color:#8c6a82;transition:color .22s,transform .24s cubic-bezier(.22,1,.36,1)}
+.book-turn-btn{position:absolute;bottom:0;z-index:5;display:inline-flex;align-items:center;justify-content:center;gap:0;padding:0;border:0;background:transparent;color:#7b5871;cursor:pointer;transition:opacity .2s,color .2s}
+.book-turn-prev,.book-turn-next{min-width:100px;min-height:40px;padding:8px 12px}
+.book-turn-prev{left:0}
+.book-turn-next{right:0}
+.book-turn-label{font:500 11px/1 var(--font-serif);letter-spacing:.08em;color:#8c6a82;transition:color .22s}
 .book-turn-curl{position:absolute;bottom:0;width:30px;height:30px;pointer-events:none;transition:width .26s cubic-bezier(.22,1,.36,1),height .26s cubic-bezier(.22,1,.36,1),filter .26s}
 .book-turn-prev .book-turn-curl{left:0;background:linear-gradient(45deg,#ebe0e7 0 47%,#cbb2c3 49.5%,#f8eff5 52%,#fffaf5 100%);border-radius:0 10px 0 0;box-shadow:2px -2px 7px rgba(84,58,78,.16)}
 .book-turn-next .book-turn-curl{right:0;background:linear-gradient(315deg,#ebe0e7 0 47%,#cbb2c3 49.5%,#f8eff5 52%,#fffaf5 100%);border-radius:10px 0 0 0;box-shadow:-2px -2px 7px rgba(84,58,78,.16)}
 .book-turn-btn:not(:disabled):hover .book-turn-curl,.book-turn-btn:not(:disabled):focus-visible .book-turn-curl{width:38px;height:38px}
 .book-turn-btn:not(:disabled):hover .book-turn-label,.book-turn-btn:not(:disabled):focus-visible .book-turn-label{color:#5d3c54}
-.book-turn-prev:not(:disabled):hover .book-turn-label{transform:translateX(2px)}
-.book-turn-next:not(:disabled):hover .book-turn-label{transform:translateX(-2px)}
 .book-turn-btn:focus-visible{outline:2px solid #a47799;outline-offset:-3px}
 .book-turn-btn:disabled{opacity:0;pointer-events:none;cursor:default}
 .book-turn-rewind{position:static;margin-top:12px;padding:8px 18px;border:1px solid #d9c5d3;border-radius:4px 12px 12px 4px;background:linear-gradient(180deg,#fffdf9,#f5ebf1);font:500 12px/1 var(--font-serif);letter-spacing:.05em;box-shadow:0 2px 8px rgba(108,76,98,.08)}
@@ -768,6 +773,10 @@ body:not(.is-entry) .page-life .life-entry{padding:0 0 23px;border:0;border-bott
 .fan-knob:active .charm-fringe{transform:rotate(12deg)}
 #app{transition:filter 240ms ease,opacity 240ms ease}
 .fan-previewing #app{filter:blur(8px);opacity:.24}
+@media(max-width:700px){
+  #app{transition-property:opacity}
+  .fan-previewing #app{filter:none}
+}
 .fan-preview{position:fixed;inset:0;z-index:60;background:#f5efe8c9;pointer-events:none;overflow:hidden;display:flex;align-items:center;justify-content:center;padding:80px 40px 40px}
 .fan-preview-copy{width:min(700px,100%);padding-right:100px;color:#826376}
 .fan-preview-copy>span{font-size:10px;letter-spacing:.2em;color:#b18ba2}
@@ -949,3 +958,33 @@ body:not(.is-entry) .header-shortcuts { display: none; }
   transform: rotate(-9deg);
 }
 .friends-invitation-art .paper-flower { display: block; transform: rotate(-12deg); }
+
+/* Draw the close mark around one center regardless of the system font. */
+.close-mark {
+  position: relative;
+  display: block;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+.close-mark::before, .close-mark::after {
+  content: '';
+  position: absolute;
+  inset: 7px 0;
+  border-radius: 2px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.close-mark::after { transform: rotate(-45deg); }
+.modal-close, .image-draft button[data-remove-image] {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.modal-close { width: 32px; height: 32px; }
+@media (pointer: coarse) {
+  dialog.modal > button.modal-close,
+  dialog.modal:has(.reading-detail) > button.modal-close,
+  dialog.modal:has(.text-form) > button.modal-close,
+  .writer-date-picker .writer-date-picker-top > button { width: 40px; height: 40px; }
+}

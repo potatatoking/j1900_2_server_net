@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import path from 'node:path';
+import { gzip } from 'node:zlib';
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -107,7 +108,9 @@ const educationStageKeys = ['educationPrimary', 'educationMiddle', 'educationHig
 for (const key of educationStageKeys) db.profile[`${key}Url`] ??= '';
 const moodKeys = new Set(['sunny', 'happy', 'calm', 'hopeful', 'quiet', 'growing', 'busy', 'tired', 'rainy', 'worried', 'scared']);
 let writeQueue = Promise.resolve();
+let postsResponse;
 function save() {
+  postsResponse = undefined;
   writeQueue = writeQueue.then(async () => {
     const temp = `${dataFile}.${process.pid}.tmp`;
     await fs.writeFile(temp, JSON.stringify(db, null, 2));
@@ -148,6 +151,27 @@ if (archiveReadingPlan(null) || readingMigration) await save();
 function json(res, status, value, extra = {}) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra });
   res.end(JSON.stringify(value));
+}
+function isNotModified(req, etag) {
+  const candidates = req.headers['if-none-match'] || '';
+  const opaqueTag = etag.replace(/^W\//, '');
+  return candidates.split(',').some(value => {
+    const candidate = value.trim();
+    return candidate === '*' || candidate.replace(/^W\//, '') === opaqueTag;
+  });
+}
+function sendPosts(req, res) {
+  if (!postsResponse) {
+    const sorted = db.posts.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const body = Buffer.from(JSON.stringify(sorted));
+    const etag = '"' + crypto.createHash('sha256').update(body).digest('hex') + '"';
+    postsResponse = { body, etag };
+  }
+  const { body, etag } = postsResponse;
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-cache', ETag: etag };
+  if (isNotModified(req, etag)) { res.writeHead(304, headers); return res.end(); }
+  res.writeHead(200, { ...headers, 'Content-Length': body.length });
+  return res.end(req.method === 'HEAD' ? undefined : body);
 }
 function clean(value, max) { return String(value ?? '').trim().slice(0, max); }
 async function postImages(value = []) {
@@ -684,7 +708,7 @@ async function api(req, res, url) {
     await save(); return json(res, 200, entry);
   }
   if (route === '/api/posts') {
-    if (req.method === 'GET') return json(res, 200, db.posts.slice().sort((a,b) => b.createdAt.localeCompare(a.createdAt)));
+    if (req.method === 'GET' || req.method === 'HEAD') return sendPosts(req, res);
     if (req.method === 'POST') {
       if (!requireAdmin(req, res)) return;
       const input = await body(req);
@@ -761,6 +785,31 @@ async function api(req, res, url) {
   return json(res, 404, { error: '页面不存在' });
 }
 
+// Cache by file path and revision. Concurrent first visits share one compression job.
+const compress = promisify(gzip);
+const compressedAssets = new Map();
+function gzipAsset(target, etag) {
+  const cached = compressedAssets.get(target);
+  if (cached?.etag === etag) return cached.bytes;
+  if (compressedAssets.size >= 64) compressedAssets.delete(compressedAssets.keys().next().value);
+  const bytes = fs.readFile(target).then(data => compress(data, { level: 6 }));
+  compressedAssets.set(target, { etag, bytes });
+  bytes.catch(() => {
+    if (compressedAssets.get(target)?.bytes === bytes) compressedAssets.delete(target);
+  });
+  return bytes;
+}
+function acceptsGzip(header = '') {
+  let wildcard = false;
+  for (const entry of header.split(',')) {
+    const match = /^\s*(gzip|\*)\s*(?:;\s*q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?\s*$/i.exec(entry);
+    if (!match) continue;
+    const allowed = match[2] === undefined || Number(match[2]) > 0;
+    if (match[1].toLowerCase() === 'gzip') return allowed;
+    wildcard = allowed;
+  }
+  return wildcard;
+}
 const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 function rssFeed() {
   // Use the configured public origin, never an untrusted Host/Forwarded header.
@@ -796,7 +845,7 @@ http.createServer(async (req, res) => {
       const feed = rssFeed();
       const etag = `"${crypto.createHash('sha256').update(feed).digest('hex')}"`;
       const headers = {'Content-Type':'application/rss+xml; charset=utf-8','Cache-Control':'public, max-age=300','ETag':etag,'X-Content-Type-Options':'nosniff'};
-      if ((req.headers['if-none-match'] || '').split(',').some(tag => tag.trim().replace(/^W\//,'')===etag || tag.trim()==='*')) { res.writeHead(304,headers); return res.end(); }
+      if (isNotModified(req, etag)) { res.writeHead(304,headers); return res.end(); }
       res.writeHead(200,{...headers,'Content-Length':Buffer.byteLength(feed)});
       return res.end(req.method==='HEAD' ? undefined : feed);
     }
@@ -818,13 +867,26 @@ http.createServer(async (req, res) => {
         const previewStat = await fs.stat(preview);
         if (!previewStat.isFile()) throw new Error('Missing preview');
         target = preview;
+        stat = previewStat;
       } catch {
         // Never fetch the original as an automatic fallback.
         res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
         return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#f4efe9"/><text x="320" y="180" text-anchor="middle" fill="#76695f" font-size="22">预览暂不可用 · 点击查看原图</text></svg>');
       }
     }
-    res.writeHead(200, { 'Content-Type': mime[path.extname(target)] || 'application/octet-stream', 'Cache-Control': target.endsWith('.html') ? 'no-cache' : 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
+    const etag = `W/"${stat.ino}-${stat.size}-${stat.mtimeMs}-${stat.ctimeMs}"`;
+    const headers = { 'Content-Type': mime[path.extname(target)] || 'application/octet-stream', 'Cache-Control': target.endsWith('.html') ? 'no-cache' : 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff', ETag: etag };
+    const compressible = /\.(?:js|css)$/i.test(target) && stat.size >= 1024 && stat.size <= 512 * 1024;
+    if (compressible) headers.Vary = 'Accept-Encoding';
+    const encoded = compressible && acceptsGzip(req.headers['accept-encoding']);
+    if (encoded) headers['Content-Encoding'] = 'gzip';
+    if (isNotModified(req, etag)) { res.writeHead(304, headers); return res.end(); }
+    if (encoded) {
+      const bytes = await gzipAsset(target, etag);
+      res.writeHead(200, { ...headers, 'Content-Length': bytes.length });
+      return res.end(req.method === 'HEAD' ? undefined : bytes);
+    }
+    res.writeHead(200, headers);
     if (req.method === 'HEAD') return res.end();
     const stream = createReadStream(target);
     stream.on('error', error => {
