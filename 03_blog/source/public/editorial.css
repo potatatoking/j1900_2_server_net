@@ -905,3 +905,6 @@ body.page-blur-transition #app{transition:none}
 .document-image-original { height: auto; }
 .post-reading .post-images a { cursor: zoom-in; }
 @media (max-width: 600px) { .container.page.post-reading { padding-top: 26px; } .post-reading .personal-article { padding: 24px 18px; } }
+
+/* The top-right friend shortcut belongs to the home page. */
+body:not(.is-entry) .header-friends { display: none; }
