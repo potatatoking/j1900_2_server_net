@@ -10,7 +10,7 @@
 | --- | --- |
 | 从空机器开始搭建 | [从零配置指南](docs/FROM_ZERO.md) |
 | 配置服务器、容器和网络 | [服务器与网络](01_server_net/README.md) |
-| 运行和维护个人博客 | [个人博客](03_blog/README.md) |
+| 运行和维护个人博客 | [个人博客](02_blog/README.md) |
 | 了解目录与维护边界 | [项目结构](PROJECT_STRUCTURE.md) |
 | 了解需要自行填写的参数 | [隐私与示例配置](PRIVACY.md) |
 
@@ -60,7 +60,7 @@ IP、时区和语言设置只是环境配置，不保证任何第三方账号的
 需要 Node.js 22+。博客使用 Node 内置模块，不需要先安装 npm 依赖。
 
 ~~~sh
-cp 03_blog/source/.env.example 03_blog/source/.env
+cp 02_blog/source/.env.example 02_blog/source/.env
 # 编辑 .env，设置自己的 BLOG_ADMIN_PASSWORD
 npm run start:blog
 ~~~
@@ -72,11 +72,11 @@ npm test
 python -m unittest discover -s automation -p 'test_*.py'
 ~~~
 
-完整的安装顺序、容器地址规划、存储和网络验收见[从零配置指南](docs/FROM_ZERO.md)。Docker 部署见[博客模板](03_blog/deployment/README.md)。
+完整的安装顺序、容器地址规划、存储和网络验收见[从零配置指南](docs/FROM_ZERO.md)。Docker 部署见[博客模板](02_blog/deployment/README.md)。
 
 ## 源码与数据
 
-正式博客源码位于 03_blog/source，部署模板位于 03_blog/deployment。原博客的功能和经整理的开发历史已纳入总项目，后续在本仓库 main 分支统一维护。
+正式博客源码位于 02_blog/source，部署模板位于 02_blog/deployment。原博客的功能和经整理的开发历史已纳入总项目，后续在本仓库 main 分支统一维护。
 
 生产环境的 .env、routing.json、账号配置、文章数据和上传文件需要独立保存。更新源码时保留这些文件，不用示例配置覆盖实际配置。详细版本交接见[博客整合说明](docs/BLOG_INTEGRATION.md)。
 

@@ -157,12 +157,12 @@ dns:
 先用直接运行方式完成验证：
 
 ~~~sh
-cp 03_blog/source/.env.example 03_blog/source/.env
+cp 02_blog/source/.env.example 02_blog/source/.env
 # 设置自己的管理员密码
 npm run start:blog
 ~~~
 
-打开 http://localhost:3000 和 /admin。之后按 [Docker 模板说明](../03_blog/deployment/README.md)部署，构建上下文、环境文件和数据目录以模板中的配置为准。
+打开 http://localhost:3000 和 /admin。之后按 [Docker 模板说明](../02_blog/deployment/README.md)部署，构建上下文、环境文件和数据目录以模板中的配置为准。
 
 至少独立保留：
 

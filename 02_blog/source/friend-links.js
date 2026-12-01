@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 
 export const friendPrRepository = 'potatatoking/j1900_2_server_net';
-export const friendPrPath = '03_blog/source/friend-links.json';
+export const friendPrPath = '02_blog/source/friend-links.json';
 export const friendPrSource = `https://api.github.com/repos/${friendPrRepository}/contents/${friendPrPath}?ref=main`;
 const fields = new Set(['id', 'name', 'url', 'description', 'avatar', 'rss']);
 

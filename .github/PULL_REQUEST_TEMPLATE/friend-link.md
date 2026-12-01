@@ -9,5 +9,5 @@
 RSS / Atom（选填）：
 
 - [ ] 已先添加「土豆的记事簿」友链。
-- [ ] 已在 `03_blog/source/friend-links.json` 追加资料，保留其他站点记录。
+- [ ] 已在 `02_blog/source/friend-links.json` 追加资料，保留其他站点记录。
 - [ ] 使用唯一的英文编号，站点可以正常访问。

@@ -4,18 +4,18 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - '03_blog/source/friend-links*'
-      - '03_blog/source/scripts/validate-friend-links.mjs'
-      - '03_blog/source/test/friend-pr*.js'
-      - '03_blog/FRIEND_LINKS.md'
+      - '02_blog/source/friend-links*'
+      - '02_blog/source/scripts/validate-friend-links.mjs'
+      - '02_blog/source/test/friend-pr*.js'
+      - '02_blog/FRIEND_LINKS.md'
       - '.github/workflows/friend-links.yml'
   push:
     branches: [main]
     paths:
-      - '03_blog/source/friend-links*'
-      - '03_blog/source/scripts/validate-friend-links.mjs'
-      - '03_blog/source/test/friend-pr*.js'
-      - '03_blog/FRIEND_LINKS.md'
+      - '02_blog/source/friend-links*'
+      - '02_blog/source/scripts/validate-friend-links.mjs'
+      - '02_blog/source/test/friend-pr*.js'
+      - '02_blog/FRIEND_LINKS.md'
       - '.github/workflows/friend-links.yml'
   workflow_dispatch:
 
@@ -35,7 +35,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - name: Validate friend link submissions
-        run: node 03_blog/source/scripts/validate-friend-links.mjs
+        run: node 02_blog/source/scripts/validate-friend-links.mjs
       - name: Check syntax and regression tests
         run: |
           npm run lint

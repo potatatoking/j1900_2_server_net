@@ -7,7 +7,7 @@
 ## 提交 PR
 
 1. 先把本站加入你的友链页，本站资料见下方。
-2. Fork 本仓库，编辑 [`03_blog/source/friend-links.json`](source/friend-links.json)。也可以从[在线编辑入口](https://github.com/potatatoking/j1900_2_server_net/edit/main/03_blog/source/friend-links.json)开始，GitHub 会引导创建 Fork。
+2. Fork 本仓库，编辑 [`02_blog/source/friend-links.json`](source/friend-links.json)。也可以从[在线编辑入口](https://github.com/potatatoking/j1900_2_server_net/edit/main/02_blog/source/friend-links.json)开始，GitHub 会引导创建 Fork。
 3. 在数组末尾追加自己的资料，保留其他人的记录。第一条记录替换空数组 `[]`，已有记录时在两条记录之间加英文逗号。
 4. 提交修改，向本仓库的 `main` 分支发起 PR，标题使用「申请友链：站点名称」。在正文中提供已经添加本站的页面链接，可使用[友链 PR 模板](../.github/PULL_REQUEST_TEMPLATE/friend-link.md)。
 5. 等待格式检查和站长审核。合并即代表审核通过，不需要再提交表单。
@@ -48,4 +48,4 @@ GitHub Actions 检查 JSON 格式、必填字段、重复编号与网址，以�
 
 后台仍可编辑、下架和删除收录的友链。相同 GitHub 资料不会反复覆盖后台修改或恢复已删除的记录。再次合并该条资料的修改时，会更新仍存在的 PR 友链并保留下架状态；从资料文件移除条目时，只会删除由该条 PR 资料导入的记录，不删除原有手动收录的同网址友链。
 
-本地检查：`node 03_blog/source/scripts/validate-friend-links.mjs`。运行服务时设置 `BLOG_FRIEND_PR_SOURCE=local` 可改为读取本地资料文件，适合离线验证；设置 `BLOG_FRIEND_PR_SYNC=0` 可暂停自动轮询，保留站长手动同步。
+本地检查：`node 02_blog/source/scripts/validate-friend-links.mjs`。运行服务时设置 `BLOG_FRIEND_PR_SOURCE=local` 可改为读取本地资料文件，适合离线验证；设置 `BLOG_FRIEND_PR_SYNC=0` 可暂停自动轮询，保留站长手动同步。

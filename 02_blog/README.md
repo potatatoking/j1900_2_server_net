@@ -1,4 +1,4 @@
-# 第三部分：个人博客
+# 第二部分：个人博客
 
 [返回总项目](../README.md) · [查看完整源码说明](source/README.md) · [查看维护边界](../PROJECT_STRUCTURE.md)
 

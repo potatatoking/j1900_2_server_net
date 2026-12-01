@@ -84,8 +84,8 @@ networks:
     name: {quoted(net['docker_network'])}
 '''
     (out/'compose.portable.yaml').write_text(compose,encoding='utf-8')
-    shutil.copy2(ROOT/'03_blog/deployment/Dockerfile.portable',out/'Dockerfile.portable')
-    shutil.copy2(ROOT/'03_blog/deployment/.dockerignore',out/'.dockerignore')
+    shutil.copy2(ROOT/'02_blog/deployment/Dockerfile.portable',out/'Dockerfile.portable')
+    shutil.copy2(ROOT/'02_blog/deployment/.dockerignore',out/'.dockerignore')
     env=out/'.env'
     env.write_text('BLOG_ADMIN_PASSWORD='+secrets.token_hex(24)+'\nPORT=3000\nBLOG_SECURE_COOKIE=0\nBLOG_TRUST_PROXY=0\n',encoding='utf-8');env.chmod(0o600)
     overlay='''#!/bin/sh

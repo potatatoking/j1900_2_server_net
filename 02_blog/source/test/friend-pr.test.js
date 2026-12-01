@@ -16,7 +16,7 @@ test('remote sync requests only the approved main file through GitHub API and re
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(new URL(url).hostname, 'api.github.com');
     assert.equal(new URL(url).searchParams.get('ref'), 'main');
-    assert.ok(new URL(url).pathname.endsWith('/contents/03_blog/source/friend-links.json'));
+    assert.ok(new URL(url).pathname.endsWith('/contents/02_blog/source/friend-links.json'));
     assert.equal(options.headers.Accept, 'application/vnd.github.raw+json');
     return response;
   });

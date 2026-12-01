@@ -43,7 +43,7 @@ test('public friend cards shuffle while pending reviews retain their order and s
   const html = run('friendsPage()');
   assert.deepEqual([...html.matchAll(/class="friend-card" id="friend-([^"]+)"/g)].map(x => x[1]), ['b','c','d','a']);
   assert.doesNotMatch(html, /pending-one|pending-two/);
-  assert.match(html, /class="btn subtle friend-pr-apply" href="https:\/\/github.com\/potatatoking\/j1900_2_server_net\/blob\/main\/03_blog\/FRIEND_LINKS.md"/);
+  assert.match(html, /class="btn subtle friend-pr-apply" href="https:\/\/github.com\/potatatoking\/j1900_2_server_net\/blob\/main\/02_blog\/FRIEND_LINKS.md"/);
   assert.doesNotMatch(html, /data-action="sync-friend-pr"/);
   assert.equal(run('JSON.stringify(state.friends)'), before);
   const managed = run('state.admin = true; friendsPage()');
