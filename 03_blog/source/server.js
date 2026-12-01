@@ -745,9 +745,43 @@ async function api(req, res, url) {
 }
 
 const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+function rssFeed() {
+  // Use the configured public origin, never an untrusted Host/Forwarded header.
+  const site = new URL(process.env.BLOG_SITE_URL || routingConfig?.globalTarget || `http://localhost:${port}`);
+  if (!['http:', 'https:'].includes(site.protocol) || site.username || site.password) throw new Error('博客公开地址配置无效');
+  const origin = site.origin;
+  const xml = value => String(value ?? '').replace(/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+  const timestamp = value => Number.isFinite(Date.parse(value)) ? Date.parse(value) : 0;
+  const posts = db.posts.filter(post => ['life','study','article','update'].includes(post.type))
+    .slice().sort((a,b) => timestamp(b.createdAt)-timestamp(a.createdAt) || String(a.id).localeCompare(String(b.id))).slice(0,50);
+  const labels = {life:'生活日记',study:'学习手记',work:'工作记录',article:'个人文章',update:'更新日志'};
+  const plain = nodes => (nodes || []).map(node => node.type === 'text' ? node.text || '' : plain(node.children)).join(' ');
+  const items = posts.map(post => {
+    const work = post.type === 'study' && (post.section === 'work' || (!post.section && /工作|职场|实习|会议/.test(post.tag || '')));
+    const page = post.type === 'article' ? 'articles' : post.type === 'update' || work ? 'work' : post.type === 'study' ? 'study' : 'life';
+    const link = `${origin}/#${page}?item=${encodeURIComponent(`post-${post.id}`)}`;
+    const content = String(post.content || plain(post.document)).trim();
+    const summary = Array.from(content).slice(0,400).join('') + (Array.from(content).length>400 ? '…' : '');
+    const published = timestamp(post.createdAt);
+    // Escape HTML before placing it inside CDATA: reader-rendered text stays inert.
+    return `<item><title>${xml(post.title)}</title><link>${xml(link)}</link><guid isPermaLink="false">${xml(`urn:blog:post:${post.id}`)}</guid><category>${xml(labels[work?'work':post.type])}</category>${published ? `<pubDate>${new Date(published).toUTCString()}</pubDate>` : ''}<description><![CDATA[<p>${xml(summary).replace(/\n/g,'<br>')}</p>]]></description></item>`;
+  }).join('');
+  const changed = Math.max(0,...posts.map(post => Math.max(timestamp(post.updatedAt),timestamp(post.createdAt))));
+  return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>${xml(db.profile.name || '个人记事簿')} · 博客订阅</title><link>${xml(origin+'/')}</link><description>生活、学习、工作与个人文章的最新更新</description><language>zh-CN</language><atom:link href="${xml(origin+'/rss.xml')}" rel="self" type="application/rss+xml"/>${changed ? `<lastBuildDate>${new Date(changed).toUTCString()}</lastBuildDate>` : ''}${items}</channel></rss>`;
+}
 http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    if (['/rss.xml','/feed.xml','/rss'].includes(url.pathname)) {
+      if (!['GET','HEAD'].includes(req.method)) return json(res,405,{error:'请求方式不支持'});
+      if (url.pathname !== '/rss.xml') { res.writeHead(301,{Location:'/rss.xml'}); return res.end(); }
+      const feed = rssFeed();
+      const etag = `"${crypto.createHash('sha256').update(feed).digest('hex')}"`;
+      const headers = {'Content-Type':'application/rss+xml; charset=utf-8','Cache-Control':'public, max-age=300','ETag':etag,'X-Content-Type-Options':'nosniff'};
+      if ((req.headers['if-none-match'] || '').split(',').some(tag => tag.trim().replace(/^W\//,'')===etag || tag.trim()==='*')) { res.writeHead(304,headers); return res.end(); }
+      res.writeHead(200,{...headers,'Content-Length':Buffer.byteLength(feed)});
+      return res.end(req.method==='HEAD' ? undefined : feed);
+    }
     if (routeVisitor(req, res, url)) return;
     if (url.pathname.startsWith('/api/')) { if (await writingApi(req, res, url)) return; return await api(req, res, url); }
     if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: '请求方式不支持' });

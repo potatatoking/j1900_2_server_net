@@ -106,3 +106,9 @@ python scripts/generate-image-previews.py public/assets /path/to/uploads
 富文本编辑器支持行内插入链接、撤销和重做、正文预览与专注模式。`Ctrl / ⌘ + S` 保存草稿；输入采用延迟保存，中文输入完成后再存储，提交或离开页面前刷新待保存内容。预览保留编辑内容与原有换行，发布过程中暂停编辑，失败后恢复输入。访客留言超过原有长度上限时会提示精简并保留草稿。
 
 公共表单行为位于 `public/forms.js` 和 `public/forms.css`，两个入口均在 writer 前加载该脚本；无新增依赖。
+
+## RSS 订阅
+
+本站订阅地址为 `/rss.xml`（兼容 `/feed.xml` 与 `/rss` 跳转），页脚提供 RSS 入口，浏览器可自动发现订阅。提供最近 50 篇已发布的生活、学习、工作、个人文章与更新日志摘要；不包含草稿、留言或后台资料。原文链接进入独立阅读页，记录 ID 保持稳定，支持 ETag 条件请求。
+
+生产环境可设置 `BLOG_SITE_URL=https://你的公开域名`；未设置时使用访客分流配置的 `globalTarget`，本地开发使用 localhost 地址。不会使用请求 Host 或转发头生成订阅链接。
