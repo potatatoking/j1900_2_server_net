@@ -525,9 +525,11 @@ function selectFanPage(index, preview = true) {
     { opacity: 0, transform: 'translateY(8px)' },
     { opacity: 1, transform: 'translateY(0)' }
   ], { duration: 280, easing: 'cubic-bezier(.22,1,.36,1)' });
+  fanPreviewAnimation?.finished.catch(() => {});
 }
 function openFanNavigation() {
   if (adminMode || route() === 'home') return;
+  clearFanPreview();
   const root = document.querySelector('#fan-navigation');
   const panel = document.querySelector('#fan-panel');
   const start = panel.hidden ? { opacity: 0, transform: 'scale(.12) rotate(-30deg)' } : { opacity: getComputedStyle(panel).opacity, transform: getComputedStyle(panel).transform };
@@ -567,7 +569,8 @@ function closeFanNavigation(animate = true, focus = true, keepPreview = false) {
   fanPanelAnimation?.cancel();
   fanPanelAnimation = null;
   if (!panel.hidden && animate && panel.animate && !motionReduced()) {
-    const animation = panel.animate([start, { opacity: 0, transform: 'scale(.12) rotate(-30deg)' }], { duration: 280, easing: 'cubic-bezier(.4,0,1,1)' });
+    const end = { opacity: 0, transform: keepPreview ? 'scale(.96) rotate(-4deg)' : 'scale(.12) rotate(-30deg)' };
+    const animation = panel.animate([start, end], { duration: keepPreview ? 180 : 280, easing: 'cubic-bezier(.4,0,1,1)' });
     fanPanelAnimation = animation;
     animation.finished.then(() => { if (fanPanelAnimation === animation) { panel.hidden = true; fanPanelAnimation = null; } }, () => {});
   } else panel.hidden = true;
@@ -575,7 +578,7 @@ function closeFanNavigation(animate = true, focus = true, keepPreview = false) {
 }
 function navigateFanSelection() {
   const page = fanPages[fanSelection].id;
-  closeFanNavigation(page === route(), false, page !== route());
+  closeFanNavigation(true, false, page !== route());
   if (page === route()) return;
   fanNavigatePending = true;
   location.hash = `#${page}`;
@@ -597,6 +600,8 @@ async function blurPageTransition(commit, fromFan = false) {
   try {
     const preview = document.querySelector('#fan-preview');
     const previewing = document.body.classList.contains('fan-previewing');
+    const previewStyle = fromFan && previewing ? getComputedStyle(preview) : null;
+    const previewStart = previewStyle ? { opacity: previewStyle.opacity, transform: previewStyle.transform } : null;
     fanPreviewAnimation?.cancel();
     const compact = window.matchMedia('(max-width: 700px)').matches;
     // A released fan already previews the destination. Reveal it immediately.
@@ -610,26 +615,38 @@ async function blurPageTransition(commit, fromFan = false) {
         { opacity: .4, filter: 'blur(14px)', transform: 'translateY(-8px)' }
       ];
       if (previewing && preview?.animate) fanPreviewAnimation = preview.animate([{ opacity: 1 }, { opacity: 0 }], { duration: compact ? 160 : 220, easing: 'ease-in', fill: 'forwards' });
+      fanPreviewAnimation?.finished.catch(() => {});
       blurNavigationAnimation = app.animate(exitFrames, { duration: compact ? 160 : 280, easing: 'ease-in-out', fill: 'forwards' });
       await blurNavigationAnimation.finished;
       if (version !== paperVersion) return;
       blurNavigationAnimation.cancel();
     }
-    clearFanPreview();
+    if (fromFan) document.body.classList.remove('fan-previewing');
+    else clearFanPreview();
     showDestination();
-    blurNavigationAnimation = app.animate(compact ? [
+    if (fromFan && previewing && !preview.hidden && preview.animate) {
+      fanPreviewAnimation = preview.animate([previewStart, { ...previewStart, opacity: 0 }], {
+        duration: 180, easing: 'ease-out', fill: 'forwards'
+      });
+      fanPreviewAnimation.finished.catch(() => {});
+    }
+    const arrivalFrames = fromFan ? [
+      { opacity: .82, transform: 'translateY(6px)' },
+      { opacity: 1, transform: 'translateY(0px)' }
+    ] : compact ? [
       { opacity: .15, transform: 'translateY(18px)' },
       { opacity: 1, transform: 'translateY(0px)' }
     ] : [
       { opacity: .4, filter: 'blur(14px)', transform: 'translateY(12px)' },
       { opacity: .8, filter: 'blur(6px)', transform: 'translateY(4px)', offset: .5 },
       { opacity: 1, filter: 'blur(0)', transform: 'translateY(0)' }
-    ], { duration: compact ? 560 : 480, easing: compact ? 'cubic-bezier(.25,.1,.25,1)' : 'cubic-bezier(.22,1,.36,1)', fill: 'both' });
+    ];
+    blurNavigationAnimation = app.animate(arrivalFrames, { duration: fromFan ? 360 : compact ? 560 : 480, easing: compact ? 'cubic-bezier(.25,.1,.25,1)' : 'cubic-bezier(.22,1,.36,1)', fill: 'both' });
     await blurNavigationAnimation.finished;
   } catch {
     if (version === paperVersion && !committed) { clearFanPreview(); showDestination(); }
   }
-  finally { if (version === paperVersion) { blurNavigationAnimation?.cancel(); blurNavigationAnimation = null; document.body.classList.remove('page-blur-transition'); } }
+  finally { if (version === paperVersion) { if (!fanOpen) clearFanPreview(); blurNavigationAnimation?.cancel(); blurNavigationAnimation = null; document.body.classList.remove('page-blur-transition'); } }
 }
 const fanRoot = !adminMode && document.querySelector('#fan-navigation');
 if (fanRoot) {

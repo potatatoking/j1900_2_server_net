@@ -23,6 +23,7 @@ function harness(reduced = false, admin = false) {
   const context = vm.createContext({
     document: { body, querySelector: selector => selector === '#paper-transition' ? layer : node, addEventListener() {} },
     window: { addEventListener() {}, scrollTo() {}, matchMedia: () => ({ matches: reduced }) },
+    getComputedStyle: () => ({ opacity: '.6' }),
     location: { protocol: 'file:', pathname: admin ? '/admin' : '/', hash: '' }, URLSearchParams, scrollTo() {}, commits, clearTimeout() {}, cancelAnimationFrame() {}, requestAnimationFrame: () => 1
   });
   vm.runInContext(source, context);
@@ -281,4 +282,32 @@ test('fan release commits its destination immediately and only animates the new 
   h.animations[0].finish();
   await navigation;
   assert.equal(h.bodyClasses.has('page-blur-transition'), false);
+});
+
+
+test('fan preview fades over the destination and is cleared after the arrival', async () => {
+  const h = harness();
+  h.bodyClasses.add('fan-previewing');
+  h.node.hidden = false;
+  const navigation = h.blur(() => h.commits.push('destination'), true);
+  assert.deepEqual(h.commits, ['destination']);
+  assert.equal(h.node.hidden, false);
+  assert.equal(h.animations[0].keyframes[0].opacity, '.6');
+  assert.equal(h.animations[1].keyframes[0].filter, undefined);
+  h.animations[1].finish();
+  await navigation;
+  assert.equal(h.node.hidden, true);
+  assert.equal(h.bodyClasses.has('fan-previewing'), false);
+});
+
+test('finishing a page arrival preserves the preview of a newly opened fan', async () => {
+  const h = harness();
+  const navigation = h.blur(() => {}, true);
+  vm.runInContext('fanOpen = true', h.context);
+  h.bodyClasses.add('fan-previewing');
+  h.node.hidden = false;
+  h.animations[0].finish();
+  await navigation;
+  assert.equal(h.node.hidden, false);
+  assert.equal(h.bodyClasses.has('fan-previewing'), true);
 });
