@@ -237,7 +237,7 @@ function changePage() {
     const heading = app.querySelector('h1');
     if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
   };
-  if (!fromChapter && (fromFan || (!adminMode && differentPage && page !== 'home'))) return blurPageTransition(commit);
+  if (!fromChapter && (fromFan || (!adminMode && differentPage && page !== 'home'))) return blurPageTransition(commit, fromFan);
   return paperTransition(commit, ({ home: '回到故事的起点', life: '生活日记', study: '学习手记', work: '工作记录', articles: '个人文章', about: '关于我', talk: '留言角', friends: '友链花园', moods: '心情手记' })[page], page === 'home', differentPage);
 }
 let revealObserver;
@@ -575,12 +575,12 @@ function closeFanNavigation(animate = true, focus = true, keepPreview = false) {
 }
 function navigateFanSelection() {
   const page = fanPages[fanSelection].id;
-  closeFanNavigation(true, false, page !== route());
+  closeFanNavigation(page === route(), false, page !== route());
   if (page === route()) return;
   fanNavigatePending = true;
   location.hash = `#${page}`;
 }
-async function blurPageTransition(commit) {
+async function blurPageTransition(commit, fromFan = false) {
   const version = ++paperVersion;
   paperAnimation?.cancel();
   blurNavigationAnimation?.cancel();
@@ -599,19 +599,22 @@ async function blurPageTransition(commit) {
     const previewing = document.body.classList.contains('fan-previewing');
     fanPreviewAnimation?.cancel();
     const compact = window.matchMedia('(max-width: 700px)').matches;
-    const startOpacity = previewing ? .24 : 1;
-    const exitFrames = compact ? [
-      { opacity: startOpacity, transform: 'translateY(0px)' },
-      { opacity: .4, transform: 'translateY(-5px)' }
-    ] : [
-      { opacity: startOpacity, filter: previewing ? 'blur(8px)' : 'blur(0)', transform: 'translateY(0)' },
-      { opacity: .4, filter: 'blur(14px)', transform: 'translateY(-8px)' }
-    ];
-    if (previewing && preview?.animate) fanPreviewAnimation = preview.animate([{ opacity: 1 }, { opacity: 0 }], { duration: compact ? 160 : 220, easing: 'ease-in', fill: 'forwards' });
-    blurNavigationAnimation = app.animate(exitFrames, { duration: compact ? 160 : 280, easing: 'ease-in-out', fill: 'forwards' });
-    await blurNavigationAnimation.finished;
-    if (version !== paperVersion) return;
-    blurNavigationAnimation.cancel();
+    // A released fan already previews the destination. Reveal it immediately.
+    if (!fromFan) {
+      const startOpacity = previewing ? .24 : 1;
+      const exitFrames = compact ? [
+        { opacity: startOpacity, transform: 'translateY(0px)' },
+        { opacity: .4, transform: 'translateY(-5px)' }
+      ] : [
+        { opacity: startOpacity, filter: previewing ? 'blur(8px)' : 'blur(0)', transform: 'translateY(0)' },
+        { opacity: .4, filter: 'blur(14px)', transform: 'translateY(-8px)' }
+      ];
+      if (previewing && preview?.animate) fanPreviewAnimation = preview.animate([{ opacity: 1 }, { opacity: 0 }], { duration: compact ? 160 : 220, easing: 'ease-in', fill: 'forwards' });
+      blurNavigationAnimation = app.animate(exitFrames, { duration: compact ? 160 : 280, easing: 'ease-in-out', fill: 'forwards' });
+      await blurNavigationAnimation.finished;
+      if (version !== paperVersion) return;
+      blurNavigationAnimation.cancel();
+    }
     clearFanPreview();
     showDestination();
     blurNavigationAnimation = app.animate(compact ? [

@@ -270,3 +270,15 @@ test('rapid directory selections reveal only the newest chapter and clear the ov
   await latest;
   assert.equal(h.layer.hidden, true);
 });
+
+test('fan release commits its destination immediately and only animates the new page', async () => {
+  const h = harness();
+  h.context.location.hash = '#about';
+  vm.runInContext('fanNavigatePending = true; render = () => { commits.push(route()); document.body.dataset.page = route(); }', h.context);
+  const navigation = h.change();
+  assert.deepEqual(h.commits, ['about']);
+  assert.equal(h.animations.length, 1);
+  h.animations[0].finish();
+  await navigation;
+  assert.equal(h.bodyClasses.has('page-blur-transition'), false);
+});
