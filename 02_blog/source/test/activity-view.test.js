@@ -38,6 +38,26 @@ test('dated solved problems show the chosen date while unknown dates remain outs
   assert.match(html, /data-activity-day="2024-02-29"[^>]+1道已记录题目/);
 });
 
+test('LeetCode practice resets the selected date when the previous year is unavailable', async () => {
+  const { run } = await setup();
+  const day = run("activityToday().slice(0, 4) + '-01-01'");
+  const previousYear = String(Number(day.slice(0, 4)) - 1);
+  const html = run(`
+    practiceSource = 'leetcode';
+    Object.assign(activityViewState.leetcode, { year: '${previousYear}', day: '${previousYear}-03-01' });
+    state.activity.leetcode = {
+      status: 'ok', updatedAt: '2026-10-19T00:00:00Z', totalSolved: 5,
+      daily: [{ date: '${day}', count: 1 }],
+      solved: [{ pid: 'two-sum', title: '两数之和', date: '${day}' }]
+    };
+    renderActivityPractice()
+  `);
+  assert.match(html, /切换到洛谷/);
+  assert.match(html, new RegExp(`${day} · 1 道已记录题目`));
+  assert.match(html, /https:\/\/leetcode\.cn\/problems\/two-sum\//);
+  assert.doesNotMatch(html, new RegExp(`${previousYear}-03-01`));
+});
+
 test('unconfigured sources and failed first reads do not invent empty statistics', async () => {
   const { run } = await setup();
   let html = run("state.activity.luogu = {status:'unconfigured'}; renderActivityPanel('luogu')");

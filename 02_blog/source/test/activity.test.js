@@ -3,7 +3,80 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { activityDay, blankActivity, collectGithub, collectLuogu, normalizeLuoguRecords, createActivityStore, sanitizeActivity } from '../activity.js';
+import { activityDay, blankActivity, collectGithub, collectLeetcode, collectLuogu, normalizeLuoguRecords, createActivityStore, sanitizeActivity } from '../activity.js';
+
+test('LeetCode keeps earlier synced passes, filters failed submissions and uses the profile total', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'blog-leetcode-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const settings = path.join(dir, 'activity-settings.json');
+  await fs.writeFile(settings, JSON.stringify({ leetcode: { enabled: true, username: 'example-user' } }));
+  const submission = (titleSlug, date, status = 'A_10') => ({ status, submitTime: Date.parse(date) / 1000, question: { titleSlug, title: titleSlug, translatedTitle: '中文题名' } });
+  let recentSubmitted = [
+    submission('two-sum', '2024-02-29T16:00:00Z'),
+    submission('two-sum', '2024-02-29T15:59:00Z'),
+    submission('failed-problem', '2024-02-29T15:59:00Z', 'A_20')
+  ];
+  let fail = false;
+  const store = await createActivityStore({ dataDir: dir, intervalMs: 0,
+    fetchImpl: async (url, options) => {
+      assert.equal(url, 'https://leetcode.cn/graphql/');
+      assert.equal(options.method, 'POST');
+      assert.equal(options.headers.Cookie, undefined);
+      assert.equal(JSON.parse(options.body).variables.userSlug, 'example-user');
+      return fail ? new Response('', { status: 403 }) : Response.json({ data: {
+        recentSubmitted, userProfileUserQuestionProgress: { numAcceptedQuestions: [{ count: 5 }, { count: 4 }] }
+      } });
+    }
+  });
+  t.after(() => store.close());
+  await store.sync();
+  assert.deepEqual(store.snapshot().leetcode.solved, [{ pid: 'two-sum', title: '中文题名', date: '2024-02-29' }]);
+  assert.equal(store.snapshot().leetcode.totalSolved, 9);
+  recentSubmitted = [submission('climbing-stairs', '2024-03-01T06:00:00Z')];
+  await store.sync();
+  assert.deepEqual(store.snapshot().leetcode.daily, [{ date: '2024-02-29', count: 1 }, { date: '2024-03-01', count: 1 }]);
+  fail = true;
+  await store.sync();
+  assert.equal(store.snapshot().leetcode.solved.length, 2);
+  assert.equal(store.snapshot().leetcode.errorCode, undefined);
+  assert.equal(store.settingsStatus().leetcode.errorCode, 'permission_denied');
+  await fs.writeFile(settings, JSON.stringify({ leetcode: { enabled: true, username: 'bad user!' } }));
+  await assert.rejects(store.sync(), { code: 'configuration_invalid' });
+  assert.equal(store.snapshot().leetcode.solved.length, 0);
+  assert.equal(store.settingsStatus().leetcode.errorCode, 'configuration_invalid');
+  assert.ok(store.settingsStatus().leetcode.lastAttemptAt);
+  await fs.writeFile(settings, JSON.stringify({ leetcode: { enabled: true, username: 'different-user' } }));
+  await store.validateSettings();
+  assert.equal(store.snapshot().leetcode.status, 'unconfigured');
+  assert.equal(store.snapshot().leetcode.solved.length, 0);
+});
+
+test('LeetCode rejects partial upstream responses instead of recording zero activity', async () => {
+  await assert.rejects(collectLeetcode({
+    username: 'example-user',
+    fetchImpl: async () => Response.json({ data: { recentSubmitted: [] }, errors: [{ message: 'profile unavailable' }] })
+  }), /力扣记录暂不可读取/);
+});
+
+test('LeetCode keeps its last published snapshot when settings cannot be read at startup', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'blog-leetcode-startup-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const settings = path.join(dir, 'activity-settings.json');
+  await fs.writeFile(settings, '{broken');
+  await fs.writeFile(path.join(dir, 'activity-public.json'), JSON.stringify({ leetcode: {
+    status: 'ok', username: 'example-user', updatedAt: '2026-10-19T00:00:00Z', totalSolved: 5,
+    solved: [{ pid: 'two-sum', title: '两数之和', date: '2026-10-19' }]
+  } }));
+  const store = await createActivityStore({ dataDir: dir, intervalMs: 0 });
+  t.after(() => store.close());
+  assert.equal(store.snapshot().leetcode.status, 'error');
+  assert.equal(store.snapshot().leetcode.solved.length, 1);
+  assert.equal(store.settingsStatus().leetcode.errorCode, 'configuration_invalid');
+  await fs.writeFile(settings, JSON.stringify({ leetcode: { enabled: true, username: 'different-user' } }));
+  await store.validateSettings();
+  assert.equal(store.snapshot().leetcode.status, 'unconfigured');
+  assert.equal(store.snapshot().leetcode.solved.length, 0);
+});
 
 test('GitHub counts all branches once per repository, separates visibility and publishes no private metadata', async () => {
   const sha = n => String(n).padStart(40, 'a');

@@ -8,3 +8,51 @@
 .activity-day-details{margin-top:18px;padding:15px 17px;background:#f1e9ef;border-radius:6px;font-size:12px;overflow-wrap:anywhere}.activity-day-details strong{font-weight:400}.activity-day-details p{margin:8px 0 0;font-size:12px}.activity-day-details ul,.activity-undated ul{list-style:none;padding:0;margin:10px 0}.activity-day-details li{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;border-top:1px solid #dfd0dc;padding:10px 0}.activity-day-details time{font-size:10px;color:#a38b9b}.activity-day-details a,.activity-undated a{color:#80506f;text-decoration:underline;text-underline-offset:3px}.activity-record-link{margin-left:auto;font-size:10px}
 .activity-definition,.activity-undated{font-size:11px;line-height:1.9;color:#9a8193;margin-top:16px}.activity-definition summary,.activity-undated summary{cursor:pointer}.activity-definition p,.activity-undated p{font-size:11px;line-height:1.9;margin:8px 0}.activity-undated li{margin:6px 0}.activity-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:10px;color:#aa93a2;margin-top:18px}.activity-footer button{font-size:11px}.activity-error{font-size:11px;color:#a15b6e;margin-top:15px}.activity-title,.activity-stats,.activity-day-details{min-width:0}
 @media(max-width:600px){.activity-panel{padding:18px;margin:22px 0 28px}.activity-title h3{font-size:24px}.activity-title p{font-size:11px}.activity-stats{grid-template-columns:repeat(2,minmax(0,1fr));padding:18px 0;gap:14px}.activity-stats strong{font-size:25px}.activity-legend{flex-wrap:wrap}.activity-legend small{flex-basis:100%;margin-top:5px}.activity-record-link{margin-left:0}.activity-day-details{padding:13px}.activity-year-label{gap:5px}}
+
+.activity-practice-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.activity-practice-heading h3 { margin: 0; font: 400 27px/1.5 var(--font-serif); }
+.activity-practice-heading button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #c4a5b7;
+  border-radius: 20px;
+  background: #f0e5eb;
+  color: #684358;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+.activity-practice-heading button:hover { background: #e8d7e2; }
+.activity-practice-heading button:focus-visible { outline: 2px solid #70415f; outline-offset: 3px; }
+.activity-practice-stage { position: relative; }
+.activity-practice-stage > .activity-panel { margin: 0; padding: 0; border: 0; background: transparent; }
+.activity-practice-stage .activity-title { align-items: center; }
+.activity-wave {
+  position: absolute;
+  z-index: 1;
+  inset: 0 -3px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.activity-wave-band {
+  position: absolute;
+  inset: 0 -42%;
+  transform: translateX(-100%);
+  background: linear-gradient(108deg, #f9eee9 6%, #e4cadc 20%, #f2e5eb 43%, #f4e6e8 62%, #d7b2cc 83%, #fbf1ea 96%);
+  clip-path: polygon(
+    5% 0, 91% 0, 96% 5%, 99% 12%, 97% 20%, 91% 27%, 84% 33%, 80% 40%,
+    81% 47%, 86% 54%, 93% 61%, 98% 69%, 99% 77%, 95% 85%, 88% 93%, 84% 100%,
+    15% 100%, 9% 94%, 3% 87%, 1% 79%, 4% 72%, 11% 65%, 18% 58%, 21% 50%,
+    20% 44%, 15% 37%, 8% 29%, 3% 21%, 2% 13%, 3% 6%
+  );
+}
+@media (max-width:600px) {
+  .activity-practice-heading h3 { font-size: 24px; }
+}

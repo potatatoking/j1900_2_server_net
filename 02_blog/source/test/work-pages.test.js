@@ -13,7 +13,7 @@ async function setup() {
     {id:'learn',type:'study',section:'learning',title:'学习独有词',content:'学习正文',createdAt:'2025-01-01T00:00:00Z'},
     {id:'job',type:'study',section:'work',title:'工作独有词',content:'工作正文',createdAt:'2025-01-01T00:00:00Z'},
     {id:'legacy',type:'study',tag:'工作记录',title:'历史工作',content:'旧记录',createdAt:'2025-01-01T00:00:00Z'}
-  ];renderActivityPanel=source=>'<div data-source="'+source+'"></div>';`);
+  ];renderActivityPanel=source=>'<div data-source="'+source+'"></div>';renderActivityPractice=()=>'<div data-source="luogu"></div>';`);
   return { context, run, node, handlers };
 }
 test('learning and work pages isolate activities, archives, reading and project search', async () => {
@@ -30,11 +30,12 @@ test('learning and work pages isolate activities, archives, reading and project 
   assert.doesNotMatch(work, /data-source="luogu"|id="reading-plan"|id="study-learning"/);
   assert.match(run("searchResults('工作独有词')"), /找到 1 条/);
   assert.match(run("searchResults('学习独有词')"), /找到 0 条/);
-  run(`state.activity={luogu:{solved:[{pid:'P1914',title:'凯撒密码',date:'2026-10-19'}]},github:{daily:[{date:'2026-10-19',total:2,public:0,private:2}]}}`);
+  run(`state.activity={luogu:{solved:[{pid:'P1914',title:'凯撒密码',date:'2026-10-19'}]},leetcode:{solved:[{pid:'two-sum',title:'两数之和',date:'2026-10-19'}]},github:{daily:[{date:'2026-10-19',total:2,public:0,private:2}]}}`);
   assert.match(run("searchResults('GitHub')"), /#work\?item=commit-2026-10-19/);
   assert.match(run("searchResults('凯撒密码')"), /找到 0 条/);
   context.location.hash = '#study';
   assert.match(run("searchResults('凯撒密码')"), /#study\?item=solved-P1914/);
+  assert.match(run("searchResults('两数之和')"), /#study\?item=leetcode-two-sum/);
   assert.match(work, /data-section="work"/);
 });
 test('legacy work hashes, direct paths and post links resolve to their proper independent page', async () => {

@@ -521,7 +521,7 @@ async function api(req, res, url) {
     }
     return json(res, 405, { error: '请求方式不支持' });
   }
-  if (route === '/api/activity' && req.method === 'GET') return json(res, 200, activityStore?.snapshot({ diagnostics: isAdmin(req) }) || { timezone: 'Asia/Shanghai', github: { status: 'unconfigured' }, luogu: { status: 'unconfigured' } });
+  if (route === '/api/activity' && req.method === 'GET') return json(res, 200, activityStore?.snapshot({ diagnostics: isAdmin(req) }) || { timezone: 'Asia/Shanghai', github: { status: 'unconfigured' }, luogu: { status: 'unconfigured' }, leetcode: { status: 'unconfigured' } });
   if (route === '/api/activity/settings' && req.method === 'GET') {
     if (!requireAdmin(req, res)) return;
     return json(res, 200, activityStore?.settingsStatus() || {});
