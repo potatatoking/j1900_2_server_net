@@ -233,10 +233,10 @@
     updateCount();
     return model;
   }
-  const draftLabels = {life:'生活日记', learning:'学习手记', work:'工作记录', article:'个人文章', update:'更新日志'};
-  const draftScope = ({type, section}) => type === 'study' ? section === 'work' ? 'work' : 'learning' : type;
-  function draftUrl(scope, id = '', suffix = '') {
-    return `/api/drafts${id ? '/' + encodeURIComponent(id) + suffix : ''}?scope=${encodeURIComponent(scope)}`;
+  const draftLabels = {life:'生活日记', learning:'随手学习记录', 'study-plan':'阶段学习更新', work:'工作记录', article:'个人文章', update:'更新日志'};
+  const draftScope = ({type, section, planId, post}) => type === 'study' ? section === 'work' ? 'work' : (planId || post?.planId) ? 'study-plan' : 'learning' : type;
+  function draftUrl(scope, id = '', suffix = '', planId = '') {
+    return `/api/drafts${id ? '/' + encodeURIComponent(id) + suffix : ''}?scope=${encodeURIComponent(scope)}${scope === 'study-plan' && planId ? `&planId=${encodeURIComponent(planId)}` : ''}`;
   }
   function calendarDate(value) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
@@ -319,14 +319,17 @@
     if (active && !await beforeClose()) return;
     const {type,draft:provided} = options;
     const post = options.post || (provided?.postId && context.getPost?.(provided.postId));
-    const scope = draftScope(options);
+    const planId = options.planId || provided?.planId || post?.planId || '';
+    const scope = draftScope({type, section: options.section || provided?.section || post?.section, planId});
     if (!Object.hasOwn(draftLabels, scope)) return;
     const section = scope === 'work' ? 'work' : 'learning';
+    const scopeKey = scope === 'study-plan' && planId ? `${scope}:${planId}` : scope;
+    const planTitle = options.planTitle || (planId ? context.planTitle?.(planId) : '') || '';
     const prefix = 'blog-writing:post:';
-    let pendingKey = prefix + 'pending:' + scope + ':' + (post?.id || (options.date ? 'new:' + options.date : 'new'));
+    let pendingKey = prefix + 'pending:' + scopeKey + ':' + (post?.id || (options.date ? 'new:' + options.date : 'new'));
     if (options.date && !post && !provided && !local.get(pendingKey)) {
       try {
-        const moved = Object.keys(localStorage).find(key => key.startsWith(prefix + 'pending:' + scope + ':new') && local.get(key)?.fields?.date === options.date);
+        const moved = Object.keys(localStorage).find(key => key.startsWith(prefix + 'pending:' + scopeKey + ':new') && local.get(key)?.fields?.date === options.date);
         if (moved) pendingKey = moved;
       } catch { /* Storage may be disabled. */ }
     }
@@ -334,21 +337,21 @@
     if (!draft && !options.date && !local.get(pendingKey)) {
       const legacyKey = prefix + (post?.id || type + ':' + section);
       const legacyKeys = [legacyKey];
-      if (!post && type === 'study') legacyKeys.push(prefix + type + ':' + (section === 'work' ? 'learning' : 'work'));
+      if (!post && type === 'study' && scope !== 'study-plan') legacyKeys.push(prefix + type + ':' + (section === 'work' ? 'learning' : 'work'));
       for (const candidate of legacyKeys) {
         const legacy = local.get(candidate);
         const legacySection = legacy?.fields?.section || (candidate === legacyKey ? section : '');
-        if (!legacy || (type === 'study' && legacySection !== section)) continue;
+        if (!legacy || (type === 'study' && legacySection !== section) || (legacy?.fields?.planId || '') !== planId) continue;
         if (local.set(pendingKey, legacy)) local.remove(candidate);
         break;
       }
     }
     const pending = !draft && local.get(pendingKey);
     if (!draft && (post || pending?.draftId || (options.date && !pending))) {
-      const list = await api(draftUrl(scope));
+      const list = await api(draftUrl(scope, '', '', planId));
       draft = list.find(d => post ? d.postId === post.id : pending?.draftId ? d.id === pending.draftId : !d.postId && d.date === options.date);
     }
-    const value = draft || post || {type,section};
+    const value = draft || post || {type,section,...(planId ? {planId} : {})};
     const selectedDate = value.date || post?.date || calendarDate(post?.createdAt || options.date || new Date());
     const id = draft?.id || pending?.draftId || newDraftId();
     const savedKey = prefix + id;
@@ -358,7 +361,7 @@
     }
     const key = draft ? savedKey : pendingKey;
     const recovered = draft || pending ? local.get(key) : null;
-    context.openModal(`<section class="writer-heading"><span class="journal-kicker">MY WRITING DESK</span><h2>${post || draft?.postId ? '编辑' : '写下'}${draftLabels[scope]}</h2><p>慢慢写，草稿会自动保存。发布后访客才能看到。</p></section><form id="writer-form"><input type="hidden" name="type" value="${type}">${type === 'study' ? `<input type="hidden" name="section" value="${section}">` : ''}<section class="writer-date"><div class="writer-date-card"><div class="writer-date-stamp" aria-hidden="true"><span data-date-month></span><strong data-date-number></strong></div><div class="writer-date-copy"><span>记录日期</span><strong data-date-label></strong><small data-date-weekday></small></div><button type="button" class="writer-date-toggle" data-date-toggle aria-expanded="false" aria-controls="writer-date-picker">修改日期 <span aria-hidden="true">⌄</span></button></div><p class="writer-date-help">内容将归入这一天，实际创建时间会保留。</p><div class="writer-date-picker" id="writer-date-picker" role="group" aria-label="修改记录日期" hidden><div class="writer-date-picker-top"><span>为这篇内容选择日期</span><button type="button" data-date-done aria-label="收起日期选择"><span class="close-mark" aria-hidden="true"></span></button></div><div data-date-calendar></div><div class="writer-date-shortcuts"><button type="button" data-date-today>设为今天 ↗</button><span>选中日期后自动收起</span></div><label class="day-picker-jump" for="writer-record-date">快速跳转<input class="field" type="date" name="date" id="writer-record-date" min="0001-01-01" max="9999-12-31" required value="${escape(selectedDate)}"></label><button type="button" class="writer-date-done" data-date-done>完成日期选择</button></div></section><label>标题<input class="field" name="title" maxlength="100" value="${escape(value.title)}"></label><label>标签<input class="field" name="tag" maxlength="30" value="${escape(value.tag)}"></label><label>正文<textarea name="content" class="field">${escape(value.content)}</textarea></label><div class="writing-actions"><button type="button" class="quiet-button" data-save-draft>保存草稿</button><button type="button" class="quiet-button" data-open-drafts>草稿箱</button><button type="submit" class="btn">${post || draft?.postId ? '发布修改' : '发布'}</button></div></form>`);
+    context.openModal(`<section class="writer-heading"><span class="journal-kicker">MY WRITING DESK</span><h2>${post || draft?.postId ? '编辑' : '写下'}${draftLabels[scope]}</h2>${planTitle ? `<p class="writer-plan-badge">所属阶段：${escape(planTitle)}</p>` : ''}<p>慢慢写，草稿会自动保存。发布后访客才能看到。</p></section><form id="writer-form"><input type="hidden" name="type" value="${type}">${type === 'study' ? `<input type="hidden" name="section" value="${section}">` : ''}${scope === 'study-plan' && planId ? `<input type="hidden" name="planId" value="${escape(planId)}">` : ''}<section class="writer-date"><div class="writer-date-card"><div class="writer-date-stamp" aria-hidden="true"><span data-date-month></span><strong data-date-number></strong></div><div class="writer-date-copy"><span>记录日期</span><strong data-date-label></strong><small data-date-weekday></small></div><button type="button" class="writer-date-toggle" data-date-toggle aria-expanded="false" aria-controls="writer-date-picker">修改日期 <span aria-hidden="true">⌄</span></button></div><p class="writer-date-help">内容将归入这一天，实际创建时间会保留。</p><div class="writer-date-picker" id="writer-date-picker" role="group" aria-label="修改记录日期" hidden><div class="writer-date-picker-top"><span>为这篇内容选择日期</span><button type="button" data-date-done aria-label="收起日期选择"><span class="close-mark" aria-hidden="true"></span></button></div><div data-date-calendar></div><div class="writer-date-shortcuts"><button type="button" data-date-today>设为今天 ↗</button><span>选中日期后自动收起</span></div><label class="day-picker-jump" for="writer-record-date">快速跳转<input class="field" type="date" name="date" id="writer-record-date" min="0001-01-01" max="9999-12-31" required value="${escape(selectedDate)}"></label><button type="button" class="writer-date-done" data-date-done>完成日期选择</button></div></section><label>标题<input class="field" name="title" maxlength="100" value="${escape(value.title)}"></label><label>标签<input class="field" name="tag" maxlength="30" value="${escape(value.tag)}"></label><label>正文<textarea name="content" class="field">${escape(value.content)}</textarea></label><div class="writing-actions"><button type="button" class="quiet-button" data-save-draft>保存草稿</button><button type="button" class="quiet-button" data-open-drafts>草稿箱</button><button type="submit" class="btn">${post || draft?.postId ? '发布修改' : '发布'}</button></div></form>`);
     const form = document.querySelector('#writer-form');
     let timer, chain = Promise.resolve(), revision = draft?.revision, savedFingerprint = '', conflict = false;
     const collect = () => ({...Object.fromEntries(new FormData(form)), ...model.collect(), images:value.images || [], postId:draft?.postId || post?.id});
@@ -371,7 +374,7 @@
         if (fingerprint === savedFingerprint) return;
         model.status('正在保存到服务器…');
         try {
-          const result = await api(draftUrl(scope, id),'PUT',{...fields,revision});
+          const result = await api(draftUrl(scope, id, '', planId),'PUT',{...fields,revision});
           revision = result.revision; savedFingerprint = fingerprint;
           if (model.key !== savedKey) {
             const stored = local.get(model.key);
@@ -392,7 +395,7 @@
     enhanceDate(form, selectedDate);
     active = {form,model,save,context};
     form.querySelector('[data-save-draft]').onclick = () => save().then(()=>context.toast('草稿已保存')).catch(e=>model.error(e.message));
-    form.querySelector('[data-open-drafts]').onclick = () => drafts({type,section}, context);
+    form.querySelector('[data-open-drafts]').onclick = () => drafts({type,section,planId,planTitle}, context);
     form.addEventListener('submit',async e => {
       e.preventDefault(); e.stopPropagation(); if(model.busy || model.publishing || form.querySelector('[type="submit"]').disabled || model.composing)return;
       const previousFocus = document.activeElement;
@@ -405,7 +408,7 @@
       try {
         model.flush();
         await save();
-        const result=await api(draftUrl(scope, id, '/publish'),'POST',{revision});
+        const result=await api(draftUrl(scope, id, '/publish', planId),'POST',{revision});
         model.completed=true; model.dispose(); local.remove(model.key); forgetDraft(id,draft?.postId || post?.id); active=null;
         await context.published(result); context.toast('已发布，草稿已移出草稿箱');
       } catch(problem) {
@@ -429,14 +432,16 @@
     catch { model.error('服务器保存失败，内容仍保留在当前浏览器，请重试保存'); return false; }
   }
   async function drafts(options, context) {
-    const scope = draftScope(options);
+    const planId = options.planId || '';
+    const scope = draftScope({...options, planId});
+    const planTitle = options.planTitle || (planId ? context.planTitle?.(planId) : '') || '';
     if (!Object.hasOwn(draftLabels, scope)) return;
     if (!await beforeClose()) return;
     try {
-      const list=await api(draftUrl(scope));
-      context.openModal(`<h2>${draftLabels[scope]}草稿箱</h2><p>这里只显示本栏目的草稿，发布后自动移出。</p><div class="writing-draft-list">${list.map(d=>`<article><h3>${escape(d.title || '未命名草稿')}</h3><p>${escape(d.content.slice(0,80))}</p><small>${d.date ? `记录日期：${escape(d.date)} · ` : ''}${new Date(d.updatedAt).toLocaleString('zh-CN')}</small><div><button type="button" class="btn tiny" data-resume="${escape(d.id)}">继续编辑</button><button type="button" class="quiet-button" data-delete-draft="${escape(d.id)}">删除草稿</button></div></article>`).join('') || '<p>还没有草稿，开始写下第一段内容吧。</p>'}</div>`);
-      document.querySelectorAll('[data-resume]').forEach(b=>b.onclick=()=>{const draft=list.find(d=>d.id===b.dataset.resume);open({...options,draft},context).catch(e=>context.toast(e.message));});
-      document.querySelectorAll('[data-delete-draft]').forEach(b=>b.onclick=async()=>{if(!confirm('确定删除这份草稿？'))return;try{await api(draftUrl(scope, b.dataset.deleteDraft),'DELETE');forgetDraft(b.dataset.deleteDraft);await drafts(options, context);}catch(e){context.toast(e.message);}});
+      const list=await api(draftUrl(scope, '', '', planId));
+      context.openModal(`<h2>${draftLabels[scope]}草稿箱${planTitle ? ` · ${escape(planTitle)}` : ''}</h2><p>这里只显示${scope === 'study-plan' ? '当前阶段' : '本栏目'}的草稿，发布后自动移出。</p><div class="writing-draft-list">${list.map(d=>`<article><h3>${escape(d.title || '未命名草稿')}</h3><p>${escape(d.content.slice(0,80))}</p><small>${d.date ? `记录日期：${escape(d.date)} · ` : ''}${new Date(d.updatedAt).toLocaleString('zh-CN')}</small><div><button type="button" class="btn tiny" data-resume="${escape(d.id)}">继续编辑</button><button type="button" class="quiet-button" data-delete-draft="${escape(d.id)}">删除草稿</button></div></article>`).join('') || '<p>还没有草稿，开始写下第一段内容吧。</p>'}</div>`);
+      document.querySelectorAll('[data-resume]').forEach(b=>b.onclick=()=>{const draft=list.find(d=>d.id===b.dataset.resume);open({...options,planId,planTitle,draft},context).catch(e=>context.toast(e.message));});
+      document.querySelectorAll('[data-delete-draft]').forEach(b=>b.onclick=async()=>{if(!confirm('确定删除这份草稿？'))return;try{await api(draftUrl(scope, b.dataset.deleteDraft, '', planId),'DELETE');forgetDraft(b.dataset.deleteDraft);await drafts(options, context);}catch(e){context.toast(e.message);}});
     } catch(e) {context.toast(e.message);}
   }
   function enhanceComments() {

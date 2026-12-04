@@ -4,9 +4,11 @@ const modalContent = document.querySelector('#modal-content');
 const toastNode = document.querySelector('#toast');
 const adminMode = ['/admin', '/admin.html'].includes(location.pathname);
 const filePreview = location.protocol === 'file:';
-const state = { activity: null, projects: [], friends: [], posts: [], topics: [], moods: [], profile: null, readingPlan: null, readingHistory: [], admin: false, loginEnabled: false, searchQuery: '' };
+const state = { activity: null, projects: [], studyPlans: [], friends: [], posts: [], topics: [], moods: [], profile: null, readingPlan: null, readingHistory: [], admin: false, loginEnabled: false, searchQuery: '' };
 const previewData = {
   moods: [],
+  projects: [],
+  studyPlans: [],
   readingPlan: { book: '', author: '', goal: '', progress: 0, note: '' },
   profile: {
     name: '土豆', handle: 'sakura.notes', intro: '在日常里收集闪闪发光的小事 ✨',
@@ -29,7 +31,16 @@ const dateKey = value => {
 const postDay = post => dateKey(post.date || post.createdAt);
 const postOrder = (a, b) => postDay(b).localeCompare(postDay(a)) || b.createdAt.localeCompare(a.createdAt);
 function searchItems() {
-  const items = state.posts.map(post => ({ page: postPage(post), id: `post-${post.id}`, category: post.type === 'update' ? '更新日志' : post.type === 'article' ? '个人文章' : post.type === 'life' ? '生活日记' : studySection(post) === 'work' ? '工作记录' : '学习手记', title: post.title, detail: post.content, words: [post.title, post.content, post.tag, postDay(post), date(`${postDay(post)}T12:00:00`)].join(' ') }));
+  const planName = id => (state.studyPlans || []).find(item => item.id === id)?.title || '';
+  const items = state.posts.map(post => {
+    const planTitle = post.type === 'study' && studySection(post) === 'learning' && post.planId ? planName(post.planId) : '';
+    const category = post.type === 'update' ? '更新日志' : post.type === 'article' ? '个人文章' : post.type === 'life' ? '生活日记' : studySection(post) === 'work' ? '工作记录' : post.planId ? (planTitle ? `阶段更新 · ${planTitle}` : '阶段学习更新') : '学习手记';
+    return { page: postPage(post), id: `post-${post.id}`, category, title: post.title, detail: post.content, words: [post.title, post.content, post.tag, planTitle, postDay(post), date(`${postDay(post)}T12:00:00`)].join(' ') };
+  });
+  for (const plan of studyPlans()) {
+    const statusLabel = studyPlanStatusLabel(plan.status);
+    items.push({ page: 'study', id: `plan-${plan.id}`, category: '阶段学习计划', title: plan.title, detail: plan.goal || statusLabel, words: [plan.title, plan.goal, statusLabel, `第${plan.order || 1}阶段`].join(' ') });
+  }
   if (state.readingPlan?.book) {
     const plan = state.readingPlan;
     items.push({ page: 'study', id: 'reading-plan', category: '阅读计划', title: plan.book, detail: plan.goal || plan.note, words: [plan.book, plan.author, plan.goal, plan.note].join(' ') });
@@ -49,7 +60,7 @@ function searchItems() {
     items.push({ page: 'moods', id: `mood-${entry.date}`, category: '心情手记', title: `${entry.date} · ${label}`, detail: entry.note || label, words: [entry.date, label, entry.note].join(' ') });
   }
   const profile = state.profile;
-  items.push({ page: 'about', id: 'profile', category: '关于我', title: profile.name, detail: profile.intro, words: [profile.name, profile.handle, profile.intro, profile.bio, profile.location, profile.interests, ...hobbyItems(profile).map(item => item.detail), profile.email, profile.phone, profile.qq, profile.wechat, profile.github, profile.birthday, profile.workExperience, profile.education, ...educationStages.map(([key]) => profile[key])].join(' ') });
+  items.push({ page: 'about', id: 'profile', category: '关于我', title: profile.name, detail: profile.intro, words: [profile.name, profile.handle, profile.intro, profile.bio, profile.location, profile.interests, ...hobbyItems(profile).map(item => item.detail), profile.email, profile.phone, profile.qq, profile.wechat, profile.github, profile.x, profile.telegram, profile.birthday, profile.workExperience, profile.education, ...educationStages.map(([key]) => profile[key])].join(' ') });
   return items;
 }
 function searchResults(query) {
@@ -65,7 +76,18 @@ function searchPanel() {
   return `<section class="search-panel" aria-label="${scope[0]}"><label for="site-search">${scope[0]}</label><div class="search-field"><span aria-hidden="true">⌕</span><input id="site-search" type="search" placeholder="${scope[1]}" value="${esc(state.searchQuery)}" autocomplete="off"></div><div class="search-results" id="search-results" aria-live="polite">${searchResults(state.searchQuery)}</div></section>`;
 }
 function focusHashTarget() {
-  const id = new URLSearchParams(location.hash.split('?')[1] || '').get('item');
+  const params = new URLSearchParams(location.hash.split('?')[1] || '');
+  const id = params.get('item');
+  const mod = params.get('module');
+  if (!id && mod === 'search') {
+    requestAnimationFrame(() => {
+      const searchInput = document.getElementById('site-search');
+      const target = searchInput?.closest('.search-panel') || searchInput;
+      target?.scrollIntoView({ block: 'center', behavior: motionReduced() ? 'instant' : 'smooth' });
+      searchInput?.focus?.({ preventScroll: true });
+    });
+    return;
+  }
   if (id) requestAnimationFrame(() => {
     let target = document.getElementById(id);
     if (route() === 'work' && state.posts.some(post => post.type === 'update' && `post-${post.id}` === id)) {
@@ -116,11 +138,54 @@ async function request(url, options = {}) {
 async function load() {
   if (filePreview) { Object.assign(state, previewData); render(); return; }
   try {
-    const [posts, topics, moods, profile, readingPlan, readingHistory, session, friends, activity, projects] = await Promise.all([request('/api/posts'), request('/api/topics'), request('/api/moods'), request('/api/profile'), request('/api/reading-plan'), request('/api/reading-history'), adminMode ? request('/api/session') : Promise.resolve({ admin: false, loginEnabled: false }), request('/api/friends'), request('/api/activity').catch(() => null), request('/api/projects')]);
+    const [posts, topics, moods, profile, readingPlan, readingHistory, session, friends, activity, projects, studyPlansList] = await Promise.all([request('/api/posts'), request('/api/topics'), request('/api/moods'), request('/api/profile'), request('/api/reading-plan'), request('/api/reading-history'), adminMode ? request('/api/session') : Promise.resolve({ admin: false, loginEnabled: false }), request('/api/friends'), request('/api/activity').catch(() => null), request('/api/projects'), request('/api/study-plans')]);
     if (session.admin) friends.splice(0, friends.length, ...await request('/api/friends?review=1'));
-    Object.assign(state, { activity, projects, friends, posts, topics, moods, profile, readingPlan, readingHistory, admin: session.admin, loginEnabled: session.loginEnabled });
+    Object.assign(state, { activity, projects, studyPlans: studyPlansList, friends, posts, topics, moods, profile, readingPlan, readingHistory, admin: session.admin, loginEnabled: session.loginEnabled });
     render();
   } catch (error) { app.innerHTML = `<div class="container empty"><span class="emoji">☁️</span>暂时无法加载小站：${esc(error.message)}</div>`; }
+}
+function studySection(post) {
+  if (post.section === 'work' || post.section === 'learning') return post.section;
+  return /工作|职场|实习|会议/.test(post.tag || '') ? 'work' : 'learning';
+}
+function casualLearningPosts() {
+  return state.posts.filter(post => post.type === 'study' && studySection(post) === 'learning' && !post.planId);
+}
+function studyPlans() {
+  return (state.studyPlans || []).slice().sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || String(a.id).localeCompare(String(b.id)));
+}
+function findStudyPlan(id) {
+  return (state.studyPlans || []).find(plan => plan.id === id) || null;
+}
+function studyPlanPosts(planId) {
+  return state.posts.filter(post => post.type === 'study' && studySection(post) === 'learning' && post.planId === planId).slice().sort(postOrder);
+}
+function studyPlanStatusLabel(status) {
+  return ({ planned: '计划中', active: '进行中', completed: '已完成' })[status] || '进行中';
+}
+function activeStudyPlanId() {
+  const params = new URLSearchParams(location.hash.split('?')[1] || '');
+  const direct = params.get('plan') || '';
+  if (direct) return direct;
+  const item = params.get('item') || '';
+  return item.startsWith('plan-') ? item.slice(5) : '';
+}
+function currentContextModule() {
+  const page = route();
+  if (page === 'moods') return { column: 'life', module: 'moods' };
+  const post = readingPost();
+  if (post) {
+    const col = postPage(post);
+    if (col === 'life') return { column: 'life', module: 'archive' };
+    if (col === 'work') return { column: 'work', module: post.type === 'update' ? 'updates' : 'records' };
+    if (col === 'study') return { column: 'study', module: post.planId ? 'plans' : 'notes' };
+    return null;
+  }
+  if (['life', 'work', 'study'].includes(page)) {
+    const mod = sectionModule(page);
+    if (mod) return { column: page, module: mod };
+  }
+  return null;
 }
 function postPage(post) { return post.type === 'update' ? 'work' : post.type === 'article' ? 'articles' : post.type === 'study' ? studySection(post) === 'work' ? 'work' : 'study' : post.type; }
 function route() {
@@ -135,12 +200,17 @@ function route() {
   }
   return page;
 }
-function render() {
+let renderedModuleKey = '';
+function render({ preserveModuleTransition = false } = {}) {
+  if (!preserveModuleTransition) cancelModuleTransition();
   syncFanNavigation();
   if (!state.profile) return;
   const page = route();
+  const ctx = currentContextModule();
+  renderedModuleKey = `${page}|${ctx?.module || ''}|${activeStudyPlanId()}|${readingPost()?.id || ''}`;
   document.body.classList.toggle('is-entry', page === 'home');
   document.body.dataset.page = page;
+  document.body.dataset.module = ctx?.module || '';
   const siteName = ownFriendProfile.name;
   document.querySelector('#brand-name').textContent = siteName;
   document.querySelector('#footer-brand').textContent = siteName;
@@ -155,13 +225,125 @@ function render() {
   const selectedPost = readingPost();
   app.innerHTML = selectedPost ? postReadingPage(selectedPost) : ({ home, life: () => postsPage('life'), study: () => postsPage('study'), work: workPage, articles: articlesPage, about, talk, friends: friendsPage, moods: moodsPage })[page]();
   if (['study', 'work'].includes(page) && typeof positionActivityMaps === 'function') positionActivityMaps();
-  document.title = `${({home:'首页',life:'生活日记',study:'学习手记',work:'工作记录',articles:'个人文章',about:'关于我',talk:'留言角',friends:'友链花园',moods:'心情手记'})[page]} | ${siteName}`;
-  if (selectedPost) document.title = `${selectedPost.title} | ${siteName}`;
+  const baseTitle = ({home:'首页',life:'生活日记',study:'学习手记',work:'工作记录',articles:'个人文章',about:'关于我',talk:'留言角',friends:'友链花园',moods:'心情手记'})[page];
+  const moduleTitles = { archive:'日记归档', projects:'项目记录', records:'工作记录', updates:'更新日志', notes:'随手学习记录', plans:'阶段学习计划', practice:'刷题足迹', reading:'阅读与书库' };
+  const plan = ctx?.module === 'plans' && activeStudyPlanId() ? findStudyPlan(activeStudyPlanId()) : null;
+  document.title = selectedPost ? `${selectedPost.title} | ${siteName}` : plan ? `${plan.title} | ${siteName}` : ctx && moduleTitles[ctx.module] ? `${moduleTitles[ctx.module]} | ${siteName}` : `${baseTitle} | ${siteName}`;
   if (!selectedPost) focusHashTarget();
   revealSections();
 }
 let paperAnimation;
 let paperVersion = 0;
+let moduleTransitionPending = null;
+let moduleTransitionVersion = 0;
+let moduleTransitionAnimations = [];
+function cancelModuleTransition() {
+  ++moduleTransitionVersion;
+  for (const animation of moduleTransitionAnimations) animation.cancel?.();
+  moduleTransitionAnimations = [];
+  const layer = document.querySelector('#module-stage-transition');
+  if (layer?.classList?.contains?.('module-stage-transition')) {
+    layer.hidden = true;
+    layer.className = 'module-stage-transition';
+    layer.innerHTML = '';
+  }
+  document.body.classList.remove('module-stage-animating');
+}
+async function runModuleTransition(commit, pending) {
+  cancelModuleTransition();
+  const pageVersion = ++paperVersion;
+  paperAnimation?.cancel();
+  blurNavigationAnimation?.cancel();
+  document.body.classList.remove('page-blur-transition');
+  clearFanPreview();
+  const paperLayer = document.querySelector('#paper-transition');
+  if (paperLayer) paperLayer.hidden = true;
+  const layer = document.querySelector('#module-stage-transition');
+  const cardRect = pending?.cardRect;
+  if (motionReduced() || !layer?.animate || !cardRect || !layer?.classList?.contains?.('module-stage-transition')) {
+    commit();
+    return;
+  }
+  const activeVersion = ++moduleTransitionVersion;
+  const viewportW = window.innerWidth || 1200;
+  const viewportH = window.innerHeight || 800;
+  const anchorRect = pending.anchorRect || cardRect;
+  const track = animation => {
+    if (!animation) return null;
+    animation.finished?.catch(() => {});
+    moduleTransitionAnimations.push(animation);
+    return animation;
+  };
+  let committed = false;
+  layer.className = `module-stage-transition is-${pending.theme}`;
+  layer.hidden = false;
+  document.body.classList.add('module-stage-animating');
+  try {
+    if (pending.theme === 'window') {
+      layer.innerHTML = `<div class="transition-window-frame" aria-hidden="true"><span class="transition-window-sash"></span><span class="transition-window-label">${esc(pending.title)}</span></div>`;
+      const frame = layer.querySelector('.transition-window-frame');
+      const enter = track(frame.animate([
+        { left: `${cardRect.left}px`, top: `${cardRect.top}px`, width: `${cardRect.width}px`, height: `${cardRect.height}px`, borderRadius: '10px', opacity: .94 },
+        { left: '0px', top: '0px', width: `${viewportW}px`, height: `${viewportH}px`, borderRadius: '0px', opacity: 1 }
+      ], { duration: 540, easing: 'cubic-bezier(.55, .04, .3, 1)', fill: 'forwards' }));
+      await enter.finished;
+    } else if (pending.theme === 'pond') {
+      const cx = anchorRect.left + anchorRect.width / 2;
+      const cy = anchorRect.top + anchorRect.height / 2;
+      layer.innerHTML = `<div class="transition-pond-veil" aria-hidden="true"></div><span class="transition-pond-ripple" style="left:${cx}px;top:${cy}px" aria-hidden="true"></span><span class="transition-pond-ripple is-outer" style="left:${cx}px;top:${cy}px" aria-hidden="true"></span>`;
+      const veil = layer.querySelector('.transition-pond-veil');
+      const rings = [...layer.querySelectorAll('.transition-pond-ripple')];
+      const enter = track(veil.animate([{ opacity: 0 }, { opacity: .96 }], { duration: 520, easing: 'ease-in-out', fill: 'forwards' }));
+      rings.forEach((ring, idx) => track(ring.animate([
+        { opacity: .75, transform: 'translate(-50%, -50%) scale(.28)' },
+        { opacity: 0, transform: `translate(-50%, -50%) scale(${idx ? 4.2 : 2.6})` }
+      ], { duration: idx ? 710 : 580, easing: 'cubic-bezier(.22, 1, .36, 1)', fill: 'forwards' })));
+      await enter.finished;
+    } else {
+      const dx = Math.max(220, viewportW - anchorRect.left + 80);
+      const dy = -Math.max(180, anchorRect.top + 140);
+      layer.innerHTML = `<div class="transition-plane-veil" aria-hidden="true"></div><div class="transition-plane-flyer" style="left:${anchorRect.left}px;top:${anchorRect.top}px" aria-hidden="true"><svg viewBox="0 0 64 48"><path d="M4 26 58 6 38 42 27 30Z"/><path d="M58 6 24 27 27 30Z"/></svg></div>`;
+      const veil = layer.querySelector('.transition-plane-veil');
+      const flyer = layer.querySelector('.transition-plane-flyer');
+      track(veil.animate([{ opacity: 0 }, { opacity: .92 }], { duration: 520, easing: 'ease-in-out', fill: 'forwards' }));
+      const fly = track(flyer.animate([
+        { transform: 'translate(0, 0) rotate(0deg) scale(1)', opacity: 1 },
+        { transform: `translate(${dx * .45}px, ${dy * .42}px) rotate(-10deg) scale(1.18)`, opacity: 1, offset: .52 },
+        { transform: `translate(${dx}px, ${dy}px) rotate(-16deg) scale(1.3)`, opacity: .15 }
+      ], { duration: 580, easing: 'cubic-bezier(.5, .08, .25, 1)', fill: 'forwards' }));
+      await fly.finished;
+    }
+    if (activeVersion !== moduleTransitionVersion || pageVersion !== paperVersion) return;
+    commit({ preserveModuleTransition: true });
+    committed = true;
+    const view = app.firstElementChild;
+    const reveal = view?.animate ? track(view.animate([{ opacity: .38, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.22, 1, .36, 1)' })) : null;
+    const fadeOut = track(layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 365, easing: 'ease-out', fill: 'forwards' }));
+    await Promise.all([fadeOut.finished, reveal?.finished]);
+  } catch {
+    if (activeVersion === moduleTransitionVersion && pageVersion === paperVersion && !committed) commit();
+  } finally {
+    if (activeVersion === moduleTransitionVersion) cancelModuleTransition();
+  }
+}
+async function softModuleCommit(commit) {
+  const version = ++paperVersion;
+  paperAnimation?.cancel();
+  blurNavigationAnimation?.cancel();
+  cancelModuleTransition();
+  document.body.classList.remove('page-blur-transition');
+  const layer = document.querySelector('#paper-transition');
+  if (layer) layer.hidden = true;
+  commit();
+  if (!app?.animate || motionReduced()) return;
+  try {
+    blurNavigationAnimation = app.animate([{ opacity: .55, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 365, easing: 'ease-out' });
+    await blurNavigationAnimation.finished;
+  } catch {}
+  finally {
+    if (version === paperVersion) blurNavigationAnimation = null;
+  }
+}
 const motionReduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Keep layout transitions local; rapid updates start from the visible height.
 const contentAnimations = new WeakMap();
@@ -184,6 +366,7 @@ async function paperTransition(commit, label, reverse = false, enabled = true) {
   const version = ++paperVersion;
   paperAnimation?.cancel();
   blurNavigationAnimation?.cancel();
+  cancelModuleTransition();
   document.body.classList.remove('page-blur-transition');
   clearFanPreview();
   const layer = document.querySelector('#paper-transition');
@@ -198,7 +381,7 @@ async function paperTransition(commit, label, reverse = false, enabled = true) {
   let committed = false;
   try {
     // Cover the old view before changing its contents and scroll position.
-    paperAnimation = layer.animate([{ opacity: 0, transform: 'translateY(12px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 140, easing: 'ease-out', fill: 'both' });
+    paperAnimation = layer.animate([{ opacity: 0, transform: 'translateY(12px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out', fill: 'both' });
     await paperAnimation.finished;
     if (version !== paperVersion) return;
     paperAnimation.cancel();
@@ -208,7 +391,7 @@ async function paperTransition(commit, label, reverse = false, enabled = true) {
       { transform: 'rotateY(0deg)' },
       { transform: `rotateY(${angle * .6}deg)`, offset: .62 },
       { transform: `rotateY(${angle}deg)` }
-    ], { duration: narrow ? 340 : 460, easing: 'cubic-bezier(.3,.05,.2,1)', fill: 'forwards' });
+    ], { duration: narrow ? 570 : 660, easing: 'cubic-bezier(.3,.05,.2,1)', fill: 'forwards' });
     await paperAnimation.finished;
   } catch (error) {
     // A newer navigation owns the screen; never commit an outdated route.
@@ -225,20 +408,28 @@ function changePage() {
   const page = route();
   const differentPage = document.body.dataset.page !== page;
   if (!differentPage && page === 'moods' && updateMoodDayView()) return;
+  fanScopeOverride = '';
   state.searchQuery = '';
   if (modal.open) requestModalClose();
   if (fanOpen) closeFanNavigation(false, false);
+  const ctx = currentContextModule();
+  const nextKey = `${page}|${ctx?.module || ''}|${activeStudyPlanId()}|${readingPost()?.id || ''}`;
+  const moduleChanged = Boolean(renderedModuleKey) && nextKey !== renderedModuleKey;
   const fromFan = fanNavigatePending;
   fanNavigatePending = false;
   const fromChapter = chapterNavigatePending === location.hash;
   chapterNavigatePending = '';
-  const commit = () => {
+  const fromOverview = moduleTransitionPending?.hash === location.hash ? moduleTransitionPending : null;
+  moduleTransitionPending = null;
+  const commit = (options) => {
     scrollTo({ top: 0, left: 0, behavior: 'instant' });
-    render();
+    render(options);
     const heading = app.querySelector('h1');
     if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
   };
+  if (fromOverview) return runModuleTransition(commit, fromOverview);
   if (!fromChapter && (fromFan || (!adminMode && differentPage && page !== 'home'))) return blurPageTransition(commit, fromFan);
+  if (!differentPage && moduleChanged && !adminMode) return softModuleCommit(commit);
   return paperTransition(commit, ({ home: '回到故事的起点', life: '生活日记', study: '学习手记', work: '工作记录', articles: '个人文章', about: '关于我', talk: '留言角', friends: '友链花园', moods: '心情手记' })[page], page === 'home', differentPage);
 }
 let revealObserver;
@@ -415,11 +606,11 @@ function home() {
   const mood = moodInfo(latestMood?.mood);
   const latest = state.posts.slice().sort(postOrder).slice(0, 3);
   const chapters = [
-    ['life', 'LIFE JOURNAL', '生活日记', '收藏平凡日子的闪光', '01'],
-    ['study', 'LEARNING NOTES', '学习手记', '记录一点一点的成长', '02'],
-    ['work', 'WORK JOURNAL', '工作记录', '让想法慢慢成为现实', '03'],
-    ['articles', 'PERSONAL ESSAYS', '个人文章', '把自己的想法慢慢写下来', '04'],
-    ['about', 'ABOUT ME', '关于我', '一封写给新朋友的信', '05'],
+    ['about', 'ABOUT ME', '关于我', '一封写给新朋友的信', '01'],
+    ['work', 'WORK JOURNAL', '工作记录', '让想法慢慢成为现实', '02'],
+    ['life', 'LIFE JOURNAL', '生活日记', '收藏平凡日子的闪光', '03'],
+    ['study', 'LEARNING NOTES', '学习手记', '记录一点一点的成长', '04'],
+    ['articles', 'PERSONAL ESSAYS', '个人文章', '把自己的想法慢慢写下来', '05'],
     ['talk', 'GUESTBOOK', '留言角', '在这里交换小小心事', '06']
   ];
   return `<div class="journal-home">
@@ -441,7 +632,7 @@ function home() {
     ${moodHistory()}
     <button class="opening-invitation" type="button" data-home-action="explore"><span class="opening-index">01 — THE BEGINNING</span><span>往下翻，故事才刚刚开始</span><span class="opening-down" aria-hidden="true">↓</span></button>
     <section class="journal-chapters" id="home-chapters" aria-labelledby="chapters-title" tabindex="-1"><div class="explore-heading"><div><span class="journal-kicker">FIND YOUR LITTLE CORNER</span><h2 id="chapters-title">目录</h2><p>想从哪一页开始？选一个角落，慢慢逛。</p></div><button class="random-note" type="button" data-home-action="random" ${state.posts.length ? '' : 'disabled'}><span aria-hidden="true">⚄</span> 随机翻一页 ↗</button></div>
-      <nav class="chapter-grid" aria-label="博客分类">${[chapters.slice(0, 2), chapters.slice(2, 4), chapters.slice(4)].map((book, bookIndex) => `<div class="chapter-book" role="group" aria-label="${['日常与成长', '工作与想法', '相遇与交流'][bookIndex]}">${book.map(([page, en, title, caption, number]) => `<a class="chapter-link chapter-${page}" href="#${page}"><div class="chapter-meta"><span>${number} / ${en}</span><span class="chapter-arrow" aria-hidden="true">↗</span></div><h3>${title}</h3><p>${caption}</p><span class="chapter-count">${['life', 'study', 'work', 'articles'].includes(page) ? `${state.posts.filter(post => postPage(post) === page).length} 篇${page === 'articles' ? '文章' : '记录'}` : page === 'talk' ? `${state.topics.length} 条留言` : '很高兴认识你'}</span><span class="book-page-number" aria-hidden="true">— ${number} —</span></a>`).join('')}</div>`).join('')}</nav><a class="friends-invitation" href="#friends"><span class="friends-invitation-art" aria-hidden="true"><img class="paper-flower" src="./assets/garden-flower.svg" alt="" width="48" height="48"></span><span><small>FRIENDS & LITTLE WORLDS</small><strong>友链花园</strong><span>沿着一条链接，遇见另一个有趣的小世界。</span></span><span class="friends-invitation-arrow" aria-hidden="true">↗</span></a>
+      <nav class="chapter-grid" aria-label="博客分类">${[chapters.slice(0, 2), chapters.slice(2, 4), chapters.slice(4)].map((book, bookIndex) => `<div class="chapter-book" role="group" aria-label="${['关于与工作', '日常与成长', '随笔与交流'][bookIndex]}">${book.map(([page, en, title, caption, number]) => `<a class="chapter-link chapter-${page}" href="#${page}"><div class="chapter-meta"><span>${number} / ${en}</span><span class="chapter-arrow" aria-hidden="true">↗</span></div><h3>${title}</h3><p>${caption}</p><span class="chapter-count">${['life', 'study', 'work', 'articles'].includes(page) ? `${state.posts.filter(post => postPage(post) === page).length} 篇${page === 'articles' ? '文章' : '记录'}` : page === 'talk' ? `${state.topics.length} 条留言` : '很高兴认识你'}</span><span class="book-page-number" aria-hidden="true">— ${number} —</span></a>`).join('')}</div>`).join('')}</nav><a class="friends-invitation" href="#friends"><span class="friends-invitation-art" aria-hidden="true"><img class="paper-flower" src="./assets/garden-flower.svg" alt="" width="48" height="48"></span><span><small>FRIENDS & LITTLE WORLDS</small><strong>友链花园</strong><span>沿着一条链接，遇见另一个有趣的小世界。</span></span><span class="friends-invitation-arrow" aria-hidden="true">↗</span></a>
     </section>
     <section class="journal-latest" aria-labelledby="latest-title"><div class="journal-section-label"><h2 id="latest-title">最近碎片</h2><span>持续收集生活中的微光</span></div>
       <div class="journal-latest-grid"><div class="journal-entries">${latest.length ? latest.map((post, index) => `<a class="journal-entry" href="#${postPage(post)}?item=${encodeURIComponent(`post-${post.id}`)}"><span class="journal-entry-index">0${index + 1}</span><div><span class="journal-entry-category">${post.type === 'article' ? '个人文章' : post.type === 'life' ? '生活日记' : postPage(post) === 'work' ? '工作记录' : '学习手记'} · ${date(`${postDay(post)}T12:00:00`)}</span><h3>${esc(post.title)}</h3><p>${esc(post.content.slice(0, 76))}${post.content.length > 76 ? '…' : ''}</p></div><span aria-hidden="true">↗</span></a>`).join('') : '<p class="journal-empty">新的一页，等一个想记录的瞬间。</p>'}</div>
@@ -452,15 +643,46 @@ function home() {
   </div>`;
 }
 const fanPages = [
-  { id: 'home', title: '首页', en: 'THE BEGINNING', desc: '回到故事开始的地方，翻开下一页。' },
-  { id: 'life', title: '生活日记', en: 'LITTLE DAYS', desc: '把日常里的甜和暖，都悄悄收藏起来。' },
-  { id: 'study', title: '学习', en: 'LEARNING NOTES', desc: '读到的、想到的、试过的。' },
-  { id: 'work', title: '工作', en: 'WORK JOURNAL', desc: '正在做的项目，与认真完成的瞬间。' },
-  { id: 'articles', title: '文章', en: 'PERSONAL ESSAYS', desc: '留一点篇幅，写自己的想法。' },
-  { id: 'about', title: '关于我', en: 'NICE TO MEET YOU', desc: '你好呀，很高兴在这里与你相遇。' },
-  { id: 'talk', title: '留言角', en: 'LET’S TALK', desc: '选一个小小话题，慢慢聊。' },
-  { id: 'friends', title: '友链', en: 'FRIENDS & LITTLE WORLDS', desc: '沿着一条链接，遇见另一个有趣的小世界。' }
+  { id: 'home', href: '#home', title: '首页', en: 'THE BEGINNING', desc: '回到故事开始的地方，翻开下一页。' },
+  { id: 'about', href: '#about', title: '关于我', en: 'NICE TO MEET YOU', desc: '你好呀，很高兴在这里与你相遇。' },
+  { id: 'work', href: '#work', title: '工作记录', en: 'WORK JOURNAL', desc: '正在做的项目，与认真完成的瞬间。' },
+  { id: 'life', href: '#life', title: '生活日记', en: 'LITTLE DAYS', desc: '把日常里的甜和暖，都悄悄收藏起来。' },
+  { id: 'study', href: '#study', title: '学习手记', en: 'LEARNING NOTES', desc: '读到的、想到的、试过的。' },
+  { id: 'articles', href: '#articles', title: '个人文章', en: 'PERSONAL ESSAYS', desc: '留一点篇幅，写自己的想法。' },
+  { id: 'talk', href: '#talk', title: '留言角', en: 'LET’S TALK', desc: '选一个小小话题，慢慢聊。' },
+  { id: 'friends', href: '#friends', title: '友链', en: 'FRIENDS & LITTLE WORLDS', desc: '沿着一条链接，遇见另一个有趣的小世界。' }
 ].map((page, index, pages) => ({ ...page, angle: (index + .5) * 90 / pages.length }));
+const columnFanBranches = {
+  life: [
+    { id: 'life-home', column: 'life', module: '', href: '#life', title: '生活日记', en: 'LITTLE DAYS', desc: '返回生活日记主界面。' },
+    { id: 'life-archive', column: 'life', module: 'archive', href: '#life?module=archive', title: '日记归档', en: 'DIARY ARCHIVE', desc: '沿着时间，翻回某一天。' },
+    { id: 'life-moods', column: 'life', module: 'moods', href: '#moods', title: '心情手记', en: 'MOOD JOURNAL', desc: '选一个日子，读一读那天的心情。' }
+  ],
+  work: [
+    { id: 'work-home', column: 'work', module: '', href: '#work', title: '工作总览', en: 'WORK OVERVIEW', desc: '返回工作记录主界面。' },
+    { id: 'work-projects', column: 'work', module: 'projects', href: '#work?module=projects', title: '项目记录', en: 'PROJECT JOURNAL', desc: '记录正在推进的事与已经完成的成果。' },
+    { id: 'work-records', column: 'work', module: 'records', href: '#work?module=records', title: '工作记录', en: 'WORK RECORDS', desc: '日常工作笔记与 GitHub 提交足迹。' },
+    { id: 'work-updates', column: 'work', module: 'updates', href: '#work?module=updates', title: '更新日志', en: 'CHANGELOG', desc: '博客的新功能与修复记录。' }
+  ],
+  study: [
+    { id: 'study-home', column: 'study', module: '', href: '#study', title: '学习手记', en: 'STUDY OVERVIEW', desc: '返回学习手记主界面。' },
+    { id: 'study-notes', column: 'study', module: 'notes', href: '#study?module=notes', title: '随手记录', en: 'CASUAL NOTES', desc: '零散摘记、日常灵感与随手学习记录。' },
+    { id: 'study-plans', column: 'study', module: 'plans', href: '#study?module=plans', title: '阶段计划', en: 'STUDY PLANS', desc: '按阶段拆解目标，沉淀连续的学习更新。' },
+    { id: 'study-practice', column: 'study', module: 'practice', href: '#study?module=practice', title: '刷题足迹', en: 'PRACTICE LOG', desc: '洛谷与力扣的刷题统计与提交记录。' },
+    { id: 'study-reading', column: 'study', module: 'reading', href: '#study?module=reading', title: '阅读书库', en: 'READING LIBRARY', desc: '当前阅读计划与历史书库收藏。' }
+  ]
+};
+let fanScopeOverride = '';
+function activeFanState() {
+  const ctx = typeof currentContextModule === 'function' ? currentContextModule() : null;
+  const mode = ctx && fanScopeOverride !== 'global' ? 'context' : 'global';
+  const source = mode === 'context' ? columnFanBranches[ctx.column] : fanPages;
+  const items = source.map((item, index, list) => ({ ...item, angle: (index + .5) * 90 / list.length }));
+  const currentIndex = mode === 'context'
+    ? Math.max(0, items.findIndex(item => item.module === ctx.module))
+    : Math.max(0, items.findIndex(item => item.id === route()));
+  return { mode, ctx, items, currentIndex };
+}
 let fanOpen = false;
 let fanSelection = 0;
 let fanPanelAnimation = null;
@@ -472,12 +694,12 @@ function fanPoint(angle, radius = 210) {
   const radians = angle * Math.PI / 180;
   return { x: 300 - Math.cos(radians) * radius, y: Math.sin(radians) * radius };
 }
-function fanPaperArtwork() {
+function fanPaperArtwork(items = activeFanState().items) {
   const point = (angle, radius) => { const p = fanPoint(angle, radius); return `${p.x.toFixed(2)} ${p.y.toFixed(2)}`; };
-  const foldCount = fanPages.length * 2, foldAngle = 90 / foldCount;
+  const foldCount = items.length * 2, foldAngle = 90 / foldCount;
   const folds = Array.from({ length: foldCount }, (_, index) => {
     const angle = index * foldAngle;
-    return `<path class="fan-paper-leaf ${index % 2 ? 'is-valley' : 'is-ridge'}" data-fan-leaf="${fanPages[Math.floor(index / 2)].id}" style="--rib-angle:${angle}deg" d="M${point(angle, 64)}L${point(angle, 294)}Q${point(angle + foldAngle / 2, 302)} ${point(angle + foldAngle, 294)}L${point(angle + foldAngle, 64)}A64 64 0 0 1 ${point(angle, 64)}Z"/>`;
+    return `<path class="fan-paper-leaf ${index % 2 ? 'is-valley' : 'is-ridge'}" data-fan-leaf="${items[Math.floor(index / 2)].id}" style="--rib-angle:${angle}deg" d="M${point(angle, 64)}L${point(angle, 294)}Q${point(angle + foldAngle / 2, 302)} ${point(angle + foldAngle, 294)}L${point(angle + foldAngle, 64)}A64 64 0 0 1 ${point(angle, 64)}Z"/>`;
   }).join('');
   const ribs = Array.from({ length: foldCount + 1 }, (_, index) => `<path class="fan-rib ${index === 0 || index === foldCount ? 'is-guard' : ''}" style="--rib-angle:${index * foldAngle}deg" d="M300 0L${point(index * foldAngle, 294)}"/>`).join('');
   return `<svg class="fan-paper" viewBox="0 0 300 300" aria-hidden="true"><defs><linearGradient id="fan-silk" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff8e9"/><stop offset=".5" stop-color="#f5e4df"/><stop offset="1" stop-color="#e3cfdb"/></linearGradient></defs><path fill="#fbf1e6" d="M300 0H210A90 90 0 0 0 300 90Z"/>${folds}${ribs}<path class="fan-paper-trim" d="M12 0A288 288 0 0 0 300 288M236 0A64 64 0 0 0 300 64"/><g class="fan-blossoms"><path d="M39 68q28 21 33 68m-15-29 18-15m-11 31-19-8"/><g transform="translate(53 87)"><circle cy="-4" r="3"/><circle cx="4" cy="-1" r="3"/><circle cx="2.5" cy="4" r="3"/><circle cx="-3" cy="3" r="3"/><circle cx="-4" cy="-2" r="3"/></g><g transform="translate(75 92) scale(.7)"><circle cy="-4" r="3"/><circle cx="4" cy="-1" r="3"/><circle cx="2.5" cy="4" r="3"/><circle cx="-3" cy="3" r="3"/><circle cx="-4" cy="-2" r="3"/></g><g transform="translate(66 123) scale(.8)"><circle cy="-4" r="3"/><circle cx="4" cy="-1" r="3"/><circle cx="2.5" cy="4" r="3"/><circle cx="-3" cy="3" r="3"/><circle cx="-4" cy="-2" r="3"/></g></g><circle class="fan-pivot" cx="300" cy="0" r="6"/></svg>`;
@@ -487,20 +709,46 @@ function syncFanNavigation() {
   const root = document.querySelector('#fan-navigation');
   if (!root) return;
   root.hidden = route() === 'home';
-  if (root.hidden) closeFanNavigation(false, false);
+  if (root.hidden) { fanScopeOverride = ''; closeFanNavigation(false, false); }
 }
 function fanPreviewContent(page) {
   let snippets;
-  if (['life', 'study', 'work', 'articles'].includes(page.id)) snippets = state.posts.filter(post => postPage(post) === page.id).sort(postOrder).slice(0, 2).map(post => ({ title: post.title, text: post.content.slice(0, 100) }));
+  if (page.id === 'life-home') snippets = lifeArchivePosts().slice(0, 2).map(post => ({ title: post.title, text: post.content.slice(0, 100) }));
+  else if (page.id === 'work-home') snippets = state.posts.filter(post => postPage(post) === 'work').sort(postOrder).slice(0, 2).map(post => ({ title: post.title, text: post.content.slice(0, 100) }));
+  else if (page.id === 'study-home') snippets = state.posts.filter(post => postPage(post) === 'study').sort(postOrder).slice(0, 2).map(post => ({ title: post.title, text: post.content.slice(0, 100) }));
+  else if (page.id === 'life-archive') snippets = lifeArchivePosts().slice(0, 2).map(post => ({ title: post.title, text: post.content.slice(0, 100) }));
+  else if (page.id === 'life-moods') snippets = state.moods.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2).map(entry => ({ title: `${entry.date} · ${moodInfo(entry.mood)?.[2] || entry.mood}`, text: entry.note || '这天的心情悄悄收在日记本里。' }));
+  else if (page.id === 'work-projects') snippets = (state.projects || []).slice(0, 2).map(item => ({ title: item.title, text: item.description || (item.status === 'completed' ? '已完成的项目' : '正在推进的项目') }));
+  else if (page.id === 'work-records') snippets = state.posts.filter(post => post.type === 'study' && studySection(post) === 'work').sort(postOrder).slice(0, 2).map(post => ({ title: post.title, text: post.content.slice(0, 100) }));
+  else if (page.id === 'work-updates') snippets = blogUpdates().slice(0, 2).map(post => ({ title: post.title, text: post.content.slice(0, 100) }));
+  else if (page.id === 'study-notes') snippets = casualLearningPosts().sort(postOrder).slice(0, 2).map(post => ({ title: post.title, text: post.content.slice(0, 100) }));
+  else if (page.id === 'study-plans') snippets = studyPlans().slice(0, 2).map(plan => ({ title: plan.title, text: plan.goal || studyPlanStatusLabel(plan.status) }));
+  else if (page.id === 'study-practice') {
+    const luogu = (state.activity?.luogu?.solved || []).slice(0, 1).map(p => ({ title: `洛谷 · ${p.pid} ${p.title}`, text: p.date || '刷题记录' }));
+    const lc = (state.activity?.leetcode?.solved || []).slice(0, 1).map(p => ({ title: `力扣 · ${p.title}`, text: p.date || '刷题记录' }));
+    snippets = [...luogu, ...lc];
+  } else if (page.id === 'study-reading') {
+    const cur = state.readingPlan?.book ? [{ title: `正在读《${state.readingPlan.book}》`, text: state.readingPlan.goal || `已读 ${Number(state.readingPlan.progress) || 0}%` }] : [];
+    const hist = (state.readingHistory || []).slice(0, 1).map(book => ({ title: `书库 · 《${book.book}》`, text: book.note || book.author || '已收录书库' }));
+    snippets = [...cur, ...hist];
+  } else if (['life', 'study', 'work', 'articles'].includes(page.id)) snippets = state.posts.filter(post => postPage(post) === page.id).sort(postOrder).slice(0, 2).map(post => ({ title: post.title, text: post.content.slice(0, 100) }));
   else if (page.id === 'talk') snippets = state.topics.slice(0, 2).map(topic => ({ title: topic.title, text: topic.content.slice(0, 100) }));
   else if (page.id === 'about') snippets = [{ title: state.profile?.name || '土豆', text: state.profile?.bio || state.profile?.intro || '' }];
   else if (page.id === 'friends') snippets = state.friends.filter(friend => friend.status === 'published').slice(0, 2).map(friend => ({ title: friend.name, text: friend.description }));
-  else snippets = [{ title: ownFriendProfile.name, text: '生活、学习与小小心事。' }];
-  return `<div class="fan-preview-copy"><span>${page.en}</span><h2>${page.title}</h2><p>${page.desc}</p><div class="fan-preview-stories">${snippets.map(item => `<article><h3>${esc(item.title)}</h3><p>${esc(item.text)}</p></article>`).join('')}</div><small>滑动选页 · 松开前往</small></div>`;
+  else snippets = [{ title: ownFriendProfile.name, text: '回到故事的起点，浏览全站书本目录。' }];
+  return `<div class="fan-preview-copy"><span>${page.en}</span><h2>${page.title}</h2><p>${page.desc}</p><div class="fan-preview-stories">${(snippets || []).map(item => `<article><h3>${esc(item.title)}</h3><p>${esc(item.text)}</p></article>`).join('')}</div><small>滑动选页 · 松开前往</small></div>`;
+}
+function isCurrentFanItem(item, { mode, ctx }) {
+  const onDetail = Boolean(readingPost() || activeStudyPlanId() || (route() === 'moods' && location.hash.includes('?')));
+  if (onDetail) return false;
+  if (mode === 'context') return item.module === ctx?.module;
+  return !ctx && item.id === route();
 }
 function selectFanPage(index, preview = true) {
-  fanSelection = Math.max(0, Math.min(fanPages.length - 1, index));
-  const page = fanPages[fanSelection];
+  const fanState = activeFanState();
+  const { items } = fanState;
+  fanSelection = Math.max(0, Math.min(items.length - 1, index));
+  const page = items[fanSelection];
   const panel = document.querySelector('#fan-panel');
   if (!panel) return;
   for (const button of panel.querySelectorAll('[data-fan-page]')) button.classList.toggle('is-selected', button.dataset.fanPage === page.id);
@@ -513,7 +761,7 @@ function selectFanPage(index, preview = true) {
   knob.setAttribute('aria-valuetext', page.title);
   if (!preview) return;
   const layer = document.querySelector('#fan-preview');
-  if (page.id === route()) {
+  if (isCurrentFanItem(page, fanState)) {
     layer.hidden = true;
     document.body.classList.remove('fan-previewing');
     return;
@@ -525,29 +773,33 @@ function selectFanPage(index, preview = true) {
   if (layer.animate && !motionReduced()) fanPreviewAnimation = layer.animate([
     { opacity: 0, transform: 'translateY(8px)' },
     { opacity: 1, transform: 'translateY(0)' }
-  ], { duration: 280, easing: 'cubic-bezier(.22,1,.36,1)' });
+  ], { duration: 440, easing: 'cubic-bezier(.22,1,.36,1)' });
   fanPreviewAnimation?.finished.catch(() => {});
 }
-function openFanNavigation() {
+function openFanNavigation(animate = true, focusTarget = '.fan-knob') {
   if (adminMode || route() === 'home') return;
   clearFanPreview();
   const root = document.querySelector('#fan-navigation');
   const panel = document.querySelector('#fan-panel');
-  const start = panel.hidden ? { opacity: 0, transform: 'scale(.12) rotate(-30deg)' } : { opacity: getComputedStyle(panel).opacity, transform: getComputedStyle(panel).transform };
+  const start = !animate || panel.hidden || typeof getComputedStyle !== 'function' ? { opacity: 0, transform: 'scale(.12) rotate(-30deg)' } : { opacity: getComputedStyle(panel).opacity, transform: getComputedStyle(panel).transform };
   fanPanelAnimation?.cancel();
   fanOpen = true;
-  panel.innerHTML = `${fanPaperArtwork()}<svg class="fan-arc" viewBox="0 0 300 300" aria-hidden="true"><path d="M36 0 A264 264 0 0 0 300 264"/></svg><span class="fan-caption">一扇 · 一页</span>${fanPages.map((page, index) => { const point = fanPoint(page.angle); return `<button class="fan-page" type="button" data-fan-page="${page.id}" style="--fan-angle:${page.angle}deg;left:${point.x / 3}%;top:${point.y / 3}%" ${page.id === route() ? 'aria-current="page"' : ''}><small aria-hidden="true">0${index + 1}</small><span>${page.title}</span></button>`; }).join('')}<button type="button" class="fan-knob" role="slider" aria-label="滑动选择页面，回车进入" aria-valuemin="0" aria-valuemax="${fanPages.length - 1}" aria-valuenow="0"><svg class="fan-charm" viewBox="0 0 44 64" aria-hidden="true"><defs><radialGradient id="fan-charm-jade" cx="35%" cy="25%" r="80%"><stop stop-color="#fffaf0"/><stop offset=".55" stop-color="#f3d5dd"/><stop offset="1" stop-color="#c998b3"/></radialGradient></defs><circle class="charm-focus-ring" cx="22" cy="23" r="21"/><path class="charm-cord" d="M22 36v10"/><g class="charm-fringe"><ellipse cx="22" cy="47" rx="3" ry="3.5"/><path d="M19 50q-2 5-2 10 5 3 10 0 0-5-2-10Z"/><path class="charm-threads" d="m20 51-1 9m3-9v10m2-10 1 9"/></g><g class="charm-flower"><path transform="rotate(0 22 23)" d="M22 24C10 19 13 7 22 7S34 19 22 24Z"/><path transform="rotate(72 22 23)" d="M22 24C10 19 13 7 22 7S34 19 22 24Z"/><path transform="rotate(144 22 23)" d="M22 24C10 19 13 7 22 7S34 19 22 24Z"/><path transform="rotate(216 22 23)" d="M22 24C10 19 13 7 22 7S34 19 22 24Z"/><path transform="rotate(288 22 23)" d="M22 24C10 19 13 7 22 7S34 19 22 24Z"/><g class="charm-veins"><path transform="rotate(0 22 23)" d="M22 19v-6"/><path transform="rotate(72 22 23)" d="M22 19v-6"/><path transform="rotate(144 22 23)" d="M22 19v-6"/><path transform="rotate(216 22 23)" d="M22 19v-6"/><path transform="rotate(288 22 23)" d="M22 19v-6"/></g><circle class="charm-heart" cx="22" cy="23" r="4"/><circle class="charm-glint" cx="20.8" cy="21.8" r="1.2"/></g></svg></button><p class="fan-help">轻移扇坠<br>松开翻页</p>`;
+  const { mode, ctx, items, currentIndex } = activeFanState();
+  const captionText = mode === 'context' ? '本栏 · 一页' : '一扇 · 一页';
+  const scopeButton = ctx ? `<button type="button" class="fan-scope-switch" data-fan-scope="${mode === 'context' ? 'global' : 'context'}" aria-label="${mode === 'context' ? '切换为全站导航' : '切换为本栏模块导航'}">${mode === 'context' ? '全站导航 ↻' : '本栏模块 ↻'}</button>` : '';
+  panel.innerHTML = `${fanPaperArtwork(items)}<svg class="fan-arc" viewBox="0 0 300 300" aria-hidden="true"><path d="M36 0 A264 264 0 0 0 300 264"/></svg><span class="fan-caption">${captionText}</span>${items.map((page, index) => { const point = fanPoint(page.angle); const current = index === currentIndex; return `<button class="fan-page" type="button" data-fan-page="${page.id}" style="--fan-angle:${page.angle}deg;left:${point.x / 3}%;top:${point.y / 3}%" ${current ? 'aria-current="page"' : ''}><small aria-hidden="true">0${index + 1}</small><span>${page.title}</span></button>`; }).join('')}<button type="button" class="fan-knob" role="slider" aria-label="滑动选择页面，回车进入" aria-valuemin="0" aria-valuemax="${items.length - 1}" aria-valuenow="0"><svg class="fan-charm" viewBox="0 0 44 64" aria-hidden="true"><defs><radialGradient id="fan-charm-jade" cx="35%" cy="25%" r="80%"><stop stop-color="#fffaf0"/><stop offset=".55" stop-color="#f3d5dd"/><stop offset="1" stop-color="#c998b3"/></radialGradient></defs><circle class="charm-focus-ring" cx="22" cy="23" r="21"/><path class="charm-cord" d="M22 36v10"/><g class="charm-fringe"><ellipse cx="22" cy="47" rx="3" ry="3.5"/><path d="M19 50q-2 5-2 10 5 3 10 0 0-5-2-10Z"/><path class="charm-threads" d="m20 51-1 9m3-9v10m2-10 1 9"/></g><g class="charm-flower"><path transform="rotate(0 22 23)" d="M22 24C10 19 13 7 22 7S34 19 22 24Z"/><path transform="rotate(72 22 23)" d="M22 24C10 19 13 7 22 7S34 19 22 24Z"/><path transform="rotate(144 22 23)" d="M22 24C10 19 13 7 22 7S34 19 22 24Z"/><path transform="rotate(216 22 23)" d="M22 24C10 19 13 7 22 7S34 19 22 24Z"/><path transform="rotate(288 22 23)" d="M22 24C10 19 13 7 22 7S34 19 22 24Z"/><g class="charm-veins"><path transform="rotate(0 22 23)" d="M22 19v-6"/><path transform="rotate(72 22 23)" d="M22 19v-6"/><path transform="rotate(144 22 23)" d="M22 19v-6"/><path transform="rotate(216 22 23)" d="M22 19v-6"/><path transform="rotate(288 22 23)" d="M22 19v-6"/></g><circle class="charm-heart" cx="22" cy="23" r="4"/><circle class="charm-glint" cx="20.8" cy="21.8" r="1.2"/></g></svg></button>${scopeButton}<p class="fan-help">轻移扇坠<br>松开翻页</p>`;
   panel.hidden = false;
+  panel.classList.toggle('is-context-mode', mode === 'context');
   root.classList.add('is-open');
   const toggle = root.querySelector('#fan-toggle');
   toggle.setAttribute('aria-expanded', 'true');
   toggle.setAttribute('aria-label', '收起扇形导航');
-  selectFanPage(fanPages.findIndex(page => page.id === route()), false);
-  if (panel.animate && !motionReduced()) fanPanelAnimation = panel.animate([
+  selectFanPage(currentIndex, false);
+  if (animate && panel.animate && !motionReduced()) fanPanelAnimation = panel.animate([
     start,
     { opacity: 1, transform: 'scale(1) rotate(0)' }
-  ], { duration: 480, easing: 'cubic-bezier(.22,1,.36,1)' });
-  panel.querySelector('.fan-knob').focus({ preventScroll: true });
+  ], { duration: 680, easing: 'cubic-bezier(.22,1,.36,1)' });
+  (panel.querySelector(focusTarget) || panel.querySelector('.fan-knob'))?.focus({ preventScroll: true });
 }
 function clearFanPreview() {
   document.body.classList.remove('fan-previewing');
@@ -571,23 +823,26 @@ function closeFanNavigation(animate = true, focus = true, keepPreview = false) {
   fanPanelAnimation = null;
   if (!panel.hidden && animate && panel.animate && !motionReduced()) {
     const end = { opacity: 0, transform: keepPreview ? 'scale(.96) rotate(-4deg)' : 'scale(.12) rotate(-30deg)' };
-    const animation = panel.animate([start, end], { duration: keepPreview ? 180 : 280, easing: 'cubic-bezier(.4,0,1,1)' });
+    const animation = panel.animate([start, end], { duration: keepPreview ? 260 : 420, easing: 'cubic-bezier(.4,0,1,1)' });
     fanPanelAnimation = animation;
     animation.finished.then(() => { if (fanPanelAnimation === animation) { panel.hidden = true; fanPanelAnimation = null; } }, () => {});
   } else panel.hidden = true;
   if (focus && !root.hidden) toggle.focus({ preventScroll: true });
 }
 function navigateFanSelection() {
-  const page = fanPages[fanSelection].id;
-  closeFanNavigation(true, false, page !== route());
-  if (page === route()) return;
+  const fanState = activeFanState();
+  const item = fanState.items[fanSelection] || fanState.items[0];
+  const stay = isCurrentFanItem(item, fanState);
+  closeFanNavigation(true, false, !stay);
+  if (stay) return;
   fanNavigatePending = true;
-  location.hash = `#${page}`;
+  location.hash = item.href || `#${item.id}`;
 }
 async function blurPageTransition(commit, fromFan = false) {
   const version = ++paperVersion;
   paperAnimation?.cancel();
   blurNavigationAnimation?.cancel();
+  cancelModuleTransition();
   document.querySelector('#paper-transition').hidden = true;
   if (!app.animate || motionReduced()) { clearFanPreview(); document.body.classList.remove('page-blur-transition'); commit(); return; }
   document.body.classList.add('page-blur-transition');
@@ -615,9 +870,9 @@ async function blurPageTransition(commit, fromFan = false) {
         { opacity: startOpacity, filter: previewing ? 'blur(8px)' : 'blur(0)', transform: 'translateY(0)' },
         { opacity: .4, filter: 'blur(14px)', transform: 'translateY(-8px)' }
       ];
-      if (previewing && preview?.animate) fanPreviewAnimation = preview.animate([{ opacity: 1 }, { opacity: 0 }], { duration: compact ? 160 : 220, easing: 'ease-in', fill: 'forwards' });
+      if (previewing && preview?.animate) fanPreviewAnimation = preview.animate([{ opacity: 1 }, { opacity: 0 }], { duration: compact ? 240 : 310, easing: 'ease-in', fill: 'forwards' });
       fanPreviewAnimation?.finished.catch(() => {});
-      blurNavigationAnimation = app.animate(exitFrames, { duration: compact ? 160 : 280, easing: 'ease-in-out', fill: 'forwards' });
+      blurNavigationAnimation = app.animate(exitFrames, { duration: compact ? 250 : 370, easing: 'ease-in-out', fill: 'forwards' });
       await blurNavigationAnimation.finished;
       if (version !== paperVersion) return;
       blurNavigationAnimation.cancel();
@@ -642,7 +897,7 @@ async function blurPageTransition(commit, fromFan = false) {
       { opacity: .8, filter: 'blur(6px)', transform: 'translateY(4px)', offset: .5 },
       { opacity: 1, filter: 'blur(0)', transform: 'translateY(0)' }
     ];
-    blurNavigationAnimation = app.animate(arrivalFrames, { duration: fromFan ? 360 : compact ? 560 : 480, easing: compact ? 'cubic-bezier(.25,.1,.25,1)' : 'cubic-bezier(.22,1,.36,1)', fill: 'both' });
+    blurNavigationAnimation = app.animate(arrivalFrames, { duration: fromFan ? 570 : compact ? 680 : 620, easing: compact ? 'cubic-bezier(.25,.1,.25,1)' : 'cubic-bezier(.22,1,.36,1)', fill: 'both' });
     await blurNavigationAnimation.finished;
   } catch {
     if (version === paperVersion && !committed) { clearFanPreview(); showDestination(); }
@@ -656,7 +911,7 @@ if (fanRoot) {
     if (!fanOpen) return;
     const item = target.closest('[data-fan-page]');
     if (!item) return;
-    const index = fanPages.findIndex(page => page.id === item.dataset.fanPage);
+    const index = activeFanState().items.findIndex(page => page.id === item.dataset.fanPage);
     if (index >= 0 && index !== fanSelection) selectFanPage(index);
   };
   fanRoot.addEventListener('pointerover', event => {
@@ -669,9 +924,15 @@ if (fanRoot) {
       event.preventDefault();
       return;
     }
+    const scopeSwitch = event.target.closest('[data-fan-scope]');
+    if (scopeSwitch) {
+      fanScopeOverride = scopeSwitch.dataset.fanScope;
+      openFanNavigation(false, '[data-fan-scope]');
+      return;
+    }
     if (event.target.closest('#fan-toggle')) return fanOpen ? closeFanNavigation() : openFanNavigation();
     const item = event.target.closest('[data-fan-page]');
-    if (item) { selectFanPage(fanPages.findIndex(page => page.id === item.dataset.fanPage)); navigateFanSelection(); }
+    if (item) { selectFanPage(activeFanState().items.findIndex(page => page.id === item.dataset.fanPage)); navigateFanSelection(); }
   });
   const updateFanDrag = event => {
     if (!fanDrag || event.pointerId !== fanDrag.id) return false;
@@ -679,14 +940,15 @@ if (fanRoot) {
     fanDrag.moved = true;
     const rect = document.querySelector('#fan-panel').getBoundingClientRect();
     const angle = Math.atan2(event.clientY - rect.top, rect.right - event.clientX) * 180 / Math.PI;
-    const nearest = fanPages.reduce((best, page, index) => Math.abs(page.angle - angle) < Math.abs(fanPages[best].angle - angle) ? index : best, 0);
+    const items = activeFanState().items;
+    const nearest = items.reduce((best, page, index) => Math.abs(page.angle - angle) < Math.abs(items[best].angle - angle) ? index : best, 0);
     if (nearest !== fanSelection) selectFanPage(nearest);
     return true;
   };
   fanRoot.addEventListener('pointerdown', event => {
     if (!fanDrag) suppressFanClick = false;
     const panel = event.target.closest('#fan-panel');
-    if (!panel || !fanOpen || fanDrag || event.isPrimary === false || event.button !== 0) return;
+    if (!panel || !fanOpen || fanDrag || event.isPrimary === false || event.button !== 0 || event.target.closest('[data-fan-scope]')) return;
     previewFanItem(event.target);
     fanDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
     // Keep taps targeted at their button while retaining drags outside the fan.
@@ -714,12 +976,14 @@ if (fanRoot) {
     else if (event.target.closest('.fan-knob')) {
       if (['ArrowRight','ArrowDown','ArrowLeft','ArrowUp','Home','End'].includes(event.key)) {
         event.preventDefault();
-        const index = event.key === 'Home' ? 0 : event.key === 'End' ? fanPages.length - 1 : fanSelection + (['ArrowRight','ArrowDown'].includes(event.key) ? 1 : -1);
+        const maxIndex = activeFanState().items.length - 1;
+        const index = event.key === 'Home' ? 0 : event.key === 'End' ? maxIndex : fanSelection + (['ArrowRight','ArrowDown'].includes(event.key) ? 1 : -1);
         selectFanPage(index);
       } else if (['Enter',' '].includes(event.key)) { event.preventDefault(); navigateFanSelection(); }
     }
   });
   document.addEventListener('pointerdown', event => { if (fanOpen && !event.target.closest('#fan-navigation')) closeFanNavigation(); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && fanOpen && !modal.open) { event.preventDefault(); closeFanNavigation(); } });
 }
 function pageHead(eyebrow, title, desc, action = '') { return `<div class="page-head"><div class="page-head-copy"><a class="back-to-directory" href="#home?item=home-chapters">← 返回目录</a><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${desc}</p>${action ? `<div class="page-head-action">${action}</div>` : ''}</div>${['talk', 'study', 'work', 'articles'].includes(route()) ? '' : '<img class="page-head-art" src="./assets/rin-saber-chibi.png?preview=1" alt="" aria-hidden="true">'}</div>`; }
 const lifeArchiveState = { year: '', month: '' };
@@ -736,17 +1000,34 @@ function postExcerpt(post) {
   if (!text) return (post.images?.length || JSON.stringify(post.document || []).includes('"img"')) ? '这篇记录包含图片，点击阅读全文。' : '点击阅读全文，查看完整记录与附件。';
   return Array.from(text).slice(0, 150).join('') + (Array.from(text).length > 150 ? '…' : '');
 }
+function moduleNavLinks(backHref, backLabel, secondaryHref = '', secondaryLabel = '') {
+  return `<div class="module-nav-links"><a class="back-to-directory module-back-link" href="${backHref}">← ${esc(backLabel)}</a>${secondaryHref ? `<a class="back-to-directory back-to-directory-secondary" href="${secondaryHref}">← ${esc(secondaryLabel)}</a>` : ''}</div>`;
+}
+function postListHash(post) {
+  const page = postPage(post);
+  if (page === 'life') return '#life?module=archive';
+  if (page === 'work') return post.type === 'update' ? '#work?module=updates' : '#work?module=records';
+  if (page === 'study') return post.planId ? `#study?module=plans&plan=${encodeURIComponent(post.planId)}` : '#study?module=notes';
+  return `#${page}`;
+}
 function postReadingPage(post) {
   const page = postPage(post);
-  const label = {life:'生活日记', study:'学习手记', work:'工作记录', articles:'个人文章'}[page];
+  const plan = page === 'study' && post.planId ? findStudyPlan(post.planId) : null;
+  const label = post.type === 'update' ? '更新日志' : page === 'life' ? '日记归档' : page === 'work' ? '工作记录' : page === 'study' ? (plan ? `阶段「${plan.title}」` : post.planId ? '阶段学习计划' : '随手学习记录') : '个人文章';
+  const overviewMap = { life: ['#life', '返回生活日记'], work: ['#work', '返回工作记录'], study: ['#study', '返回学习手记'] };
+  const overview = overviewMap[page];
+  const backHash = postListHash(post);
+  const topNav = overview
+    ? `<div class="module-nav-links"><a class="article-back module-back-link" href="${overview[0]}">← ${overview[1]}</a><a class="article-back back-to-directory-secondary" href="${backHash}">← 返回${esc(label)}</a></div>`
+    : `<a class="article-back" href="${backHash}">← 返回${esc(label)}</a>`;
   const actions = state.admin ? `<span class="admin-actions"><button class="quiet-button" data-action="edit-post" data-id="${esc(post.id)}">编辑</button><button class="quiet-button" data-action="delete-post" data-id="${esc(post.id)}">删除</button></span>` : '';
-  return `<div class="container page post-reading"><article class="personal-article" id="post-${esc(post.id)}"><a class="article-back" href="#${page}">← 返回${label}</a><header><div class="article-meta"><time datetime="${esc(postDay(post))}">${date(`${postDay(post)}T12:00:00`)}</time><span>${esc(post.tag || label)}</span></div><h1>${esc(post.title)}</h1>${post.updatedAt ? `<small>更新于 ${date(post.updatedAt)}</small>` : ''}</header><div class="article-body">${writingRender(post)}</div>${postImageGallery(post.images)}<footer>${actions}<a class="article-back" href="#${page}">返回${label}列表 ↗</a></footer></article></div>`;
+  return `<div class="container page post-reading"><article class="personal-article" id="post-${esc(post.id)}">${topNav}<header><div class="article-meta"><time datetime="${esc(postDay(post))}">${date(`${postDay(post)}T12:00:00`)}</time><span>${esc(post.tag || label)}</span></div><h1>${esc(post.title)}</h1>${post.updatedAt ? `<small>更新于 ${date(post.updatedAt)}</small>` : ''}</header><div class="article-body">${writingRender(post)}</div>${postImageGallery(post.images)}<footer>${actions}<a class="article-back" href="${backHash}">返回${esc(label)}列表 ↗</a></footer></article></div>`;
 }
 document.addEventListener('click', event => {
   if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || window.getSelection?.().toString()) return;
   if (event.target.closest('a, button, input, textarea, select')) return;
-  const card = event.target.closest('.life-entry, .study-lane .post-card, .article-list-item');
-  const link = card?.querySelector('.post-title-link, .article-read');
+  const card = event.target.closest('.life-entry, .study-lane .post-card, .study-plan-updates .post-card, .study-plan-card, .article-list-item');
+  const link = card?.querySelector('.post-title-link, .article-read, .study-plan-enter');
   if (link) location.hash = link.hash;
 });
 function lifePostCard(post) {
@@ -769,13 +1050,98 @@ function lifeArchiveView() {
   const monthLabel = key => `${key.slice(0, 4)} / ${Number(key.slice(5))}月`;
   return `<div class="life-archive-layout"><aside class="life-archive-index"><span class="journal-kicker">THE DAYS WE KEEP</span><h2>日子有迹<span aria-hidden="true"><img class="paper-flower" src="./assets/garden-flower.svg" alt="" width="48" height="48"></span></h2><p>沿着时间，翻回某一天。</p><nav class="life-year-nav" aria-label="按年份筛选"><button type="button" data-life-year="" aria-pressed="${!lifeArchiveState.year}">全部年份 <small>${posts.length}</small></button>${years.map(year => `<button type="button" data-life-year="${year}" aria-pressed="${lifeArchiveState.year === year}">${year} 年 <small>${posts.filter(post => postDay(post).startsWith(year)).length}</small></button>`).join('')}</nav><div class="life-archive-note"><span aria-hidden="true"><img class="paper-flower" src="./assets/garden-flower.svg" alt="" width="48" height="48"></span><p>把普通的日子<br>过成值得收藏的诗。</p><small>little things, lovely days</small></div></aside><section class="life-archive-main" aria-label="按日期归档的生活日记"><nav class="life-month-nav" aria-label="按月份筛选"><button type="button" data-life-month="" aria-pressed="${!lifeArchiveState.month}">全部月份</button>${months.map(month => `<button type="button" data-life-month="${month}" aria-pressed="${lifeArchiveState.month === month}">${monthLabel(month)} <small>${yearPosts.filter(post => postDay(post).startsWith(month)).length}</small></button>`).join('')}</nav><div class="life-archive-summary" role="status"><span>${lifeArchiveState.month ? monthLabel(lifeArchiveState.month) : lifeArchiveState.year ? `${lifeArchiveState.year} 年的日常` : '所有值得记住的日子'}</span><small>${visible.length} 篇日记 · ${groups.size} 个日子</small></div><div class="life-timeline">${[...groups].map(([day, entries]) => `<section class="life-day"><div class="life-date"><time datetime="${day}"><strong>${day.slice(8)}</strong><span>${day.slice(0, 4)} / ${day.slice(5, 7)}</span><small>${new Intl.DateTimeFormat('zh-CN', { weekday: 'long' }).format(new Date(`${day}T12:00:00`))}</small></time></div><div class="life-day-entries">${entries.map(lifePostCard).join('')}</div></section>`).join('') || '<p class="life-empty">还没有写下日记，留一点空白给即将发生的美好。✿</p>'}</div></section></div>`;
 }
+const sectionModules = {
+  life: ['archive'],
+  work: ['projects', 'records', 'updates'],
+  study: ['notes', 'plans', 'practice', 'reading']
+};
+function sectionModule(page) {
+  const params = new URLSearchParams(location.hash.split('?')[1] || '');
+  const requested = params.get('module') || '';
+  if (sectionModules[page]?.includes(requested)) return requested;
+  if (page === 'study' && params.get('plan')) return 'plans';
+  const item = params.get('item') || '';
+  if (page === 'life') return item === 'life-archive' ? 'archive' : '';
+  if (page === 'work') {
+    if (item.startsWith('project-') || item === 'work-projects') return 'projects';
+    if (item === 'study-work' || item.startsWith('commit-')) return 'records';
+    if (item === 'updates' || item === 'blog-updates') return 'updates';
+  }
+  if (page === 'study') {
+    if (item.startsWith('plan-')) return 'plans';
+    if (item.startsWith('solved-') || item.startsWith('leetcode-')) return 'practice';
+    if (item === 'reading-plan' || item.startsWith('read-')) return 'reading';
+    if (item === 'study-learning') return 'notes';
+  }
+  return '';
+}
+function lakeScenery() {
+  return `<svg class="life-pond-svg" viewBox="0 0 760 320" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="lake-water" x2=".25" y2="1"><stop stop-color="#f8dce7"/><stop offset=".52" stop-color="#edb5ca"/><stop offset="1" stop-color="#d98da9"/></linearGradient>
+      <linearGradient id="lake-rock" x2=".25" y2="1"><stop stop-color="#fff1e9"/><stop offset=".6" stop-color="#e4c8c8"/><stop offset="1" stop-color="#b78d9b"/></linearGradient>
+      <path id="lake-stone-shape" d="M-26 4C-25-8-14-15 3-14C19-14 29-6 26 5C24 14-18 19-26 4Z"/>
+    </defs>
+    <path d="M48 144C30 111 73 68 143 63C206 58 208 32 277 27C366 11 415 42 474 35C586 22 701 54 714 109C724 155 678 170 696 198C737 258 620 301 520 292C436 286 388 309 318 299C240 289 204 268 156 271C76 275 32 244 35 211C37 185 68 183 48 144Z" fill="url(#lake-water)" stroke="#c488a1" stroke-width="2"/>
+    <g fill="none" stroke="#fff3fa" stroke-linecap="round" class="lake-reflections">
+      <path d="M82 128q35-20 83-14m31-13q27-4 53-7m275-21q42-4 80 5m-391 156q29 5 56 3m26 9q56 13 108 0m160-23q45 2 79-19" opacity=".72"/>
+      <path d="M83 193q28 10 65 6m344-86q39-8 75-4m22 0 31 4m-251 47q35-9 74-5m-158-89q45-13 91-9m72 207q30 6 63 1" opacity=".84" stroke-width="2"/>
+    </g>
+    <g fill="#b8819b" opacity=".34"><ellipse cx="115" cy="86" rx="35" ry="13"/><ellipse cx="281" cy="252" rx="24" ry="10"/><ellipse cx="370" cy="108" rx="31" ry="11"/><ellipse cx="467" cy="198" rx="39" ry="14"/><ellipse cx="659" cy="118" rx="23" ry="10"/><ellipse cx="612" cy="258" rx="39" ry="13"/></g>
+    <g fill="url(#lake-rock)" stroke="#b78d9b">
+      <use href="#lake-stone-shape" transform="translate(115 81) rotate(-12) scale(1.05 .85)"/>
+      <use href="#lake-stone-shape" transform="translate(281 248) scale(.69 .7)"/>
+      <use href="#lake-stone-shape" transform="translate(370 105) rotate(15) scale(.9 .75)"/>
+      <use href="#lake-stone-shape" transform="translate(467 194) rotate(-9) scale(1.2 1)"/>
+      <use href="#lake-stone-shape" transform="translate(659 114) scale(.65 .65)"/>
+      <use href="#lake-stone-shape" transform="translate(612 254) rotate(11) scale(1.15 .85)"/>
+    </g>
+    <g fill="#a3798f" stroke="#885b73" opacity=".75"><path d="M93 219a17 9 0 1 1 14-7l-14 7z"/><path d="M646 213a17 9 0 1 1 14-7l-14 7z"/><path d="M524 64a13 7 0 1 1 11-6l-11 6z"/></g>
+  </svg>`;
+}
+function renderSectionEntries(page) {
+  if (page === 'life') {
+    return `<section class="life-pond-stage" aria-label="生活日记模块入口">${lakeScenery()}<nav class="section-entries section-entries-life section-entries-life-pond" aria-label="生活日记模块"><a class="section-entry pond-stone-entry stone-first" href="#life?module=archive" data-module-theme="pond" data-section-module="archive"><span class="pond-stone" aria-hidden="true"><span class="pond-stone-shine"></span></span><span class="pond-stone-label"><span class="section-entry-heading"><strong class="section-entry-title">日记归档</strong><span class="section-entry-arrow" aria-hidden="true">↗</span></span><span class="section-entry-detail">${lifeArchivePosts().length} 篇日记</span></span></a><a class="section-entry pond-stone-entry stone-second" href="#moods" data-module-theme="pond"><span class="pond-stone" aria-hidden="true"><span class="pond-stone-shine"></span></span><span class="pond-stone-label"><span class="section-entry-heading"><strong class="section-entry-title">心情手记</strong><span class="section-entry-arrow" aria-hidden="true">↗</span></span><span class="section-entry-detail">${state.moods.length} 则心情</span></span></a></nav></section>`;
+  }
+  if (page === 'work') {
+    const projects = state.projects || [];
+    const activeCount = projects.filter(item => item.status === 'active').length;
+    const completedCount = projects.filter(item => item.status === 'completed').length;
+    const workPostsCount = state.posts.filter(post => post.type === 'study' && studySection(post) === 'work').length;
+    const updatesCount = blogUpdates().length;
+    const entries = [
+      { moduleName: 'projects', href: '#work?module=projects', title: '项目记录', meta: `${activeCount} 项进行中 · ${completedCount} 项已完成` },
+      { moduleName: 'records', href: '#work?module=records', title: '工作记录', meta: `${workPostsCount} 篇工作记录 · GitHub 提交` },
+      { moduleName: 'updates', href: '#work?module=updates', title: '更新日志', meta: `${updatesCount} 条更新` }
+    ];
+    return `<nav class="section-entries section-entries-work section-entries-work-windows" aria-label="工作记录模块">${entries.map(item => `<a class="section-entry work-window-card" href="${item.href}" data-module-theme="window" data-section-module="${item.moduleName}"><span class="work-window-sash" aria-hidden="true"><i></i></span><span class="section-entry-heading"><strong class="section-entry-title">${item.title}</strong><span class="section-entry-arrow" aria-hidden="true">↗</span></span><span class="section-entry-detail">${item.meta}</span></a>`).join('')}</nav>`;
+  }
+  const casualCount = casualLearningPosts().length;
+  const plans = studyPlans();
+  const planUpdatesCount = state.posts.filter(post => post.type === 'study' && studySection(post) === 'learning' && post.planId).length;
+  const luoguCount = state.activity?.luogu?.totalSolved ?? (state.activity?.luogu?.solved?.length || 0);
+  const leetcodeCount = state.activity?.leetcode?.totalSolved ?? (state.activity?.leetcode?.solved?.length || 0);
+  const historyCount = (state.readingHistory || []).length;
+  const currentBook = state.readingPlan?.book ? `《${esc(state.readingPlan.book)}》` : '暂无进行中阅读';
+  const studyEntries = [
+    { moduleName: 'notes', href: '#study?module=notes', title: '随手学习记录', meta: `${casualCount} 篇随手记录` },
+    { moduleName: 'plans', href: '#study?module=plans', title: '阶段学习计划', meta: `${plans.length} 个阶段 · ${planUpdatesCount} 条更新` },
+    { moduleName: 'practice', href: '#study?module=practice', title: '刷题足迹', meta: `洛谷 ${luoguCount} 题 · 力扣 ${leetcodeCount} 题` },
+    { moduleName: 'reading', href: '#study?module=reading', title: '阅读与书库', meta: `${currentBook} · 书库 ${historyCount} 本` }
+  ];
+  return `<nav class="section-entries section-entries-study section-entries-study-planes" aria-label="学习手记模块">${studyEntries.map(item => `<a class="section-entry study-plane-card" href="${item.href}" data-module-theme="plane" data-section-module="${item.moduleName}"><span class="paper-plane-deco" aria-hidden="true"><svg class="paper-plane-art" viewBox="0 0 64 48"><path class="plane-wing" d="M4 26 58 6 38 42 27 30Z"/><path class="plane-fold" d="M58 6 24 27 27 30Z"/><path class="plane-trail" d="M2 41q11-2 17-9"/></svg></span><span class="section-entry-heading"><strong class="section-entry-title">${item.title}</strong><span class="section-entry-arrow" aria-hidden="true">↗</span></span><span class="section-entry-detail">${item.meta}</span></a>`).join('')}</nav>`;
+}
+function standaloneModuleHead(backHref, backLabel, eyebrow, title, desc, action = '', secondaryHref = '', secondaryLabel = '') {
+  return `${moduleNavLinks(backHref, backLabel, secondaryHref, secondaryLabel)}<div class="page-head page-head-standalone"><div class="page-head-copy"><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${desc}</p>${action ? `<div class="page-head-action">${action}</div>` : ''}</div></div>`;
+}
 function postsPage(type) {
   if (type !== 'life') return studyPage();
   const action = state.admin ? writingActions('life', '＋ 写一篇日记') : '';
-  const targetId = new URLSearchParams(location.hash.split('?')[1] || '').get('item');
-  const target = lifeArchivePosts().find(post => `post-${post.id}` === targetId);
-  if (target) { lifeArchiveState.year = postDay(target).slice(0, 4); lifeArchiveState.month = postDay(target).slice(0, 7); }
-  return `<div class="container page page-life">${pageHead('MY LITTLE DAYS', '生活日记 <img class="paper-flower" src="./assets/garden-flower.svg" alt="" width="48" height="48">', '把日常里的甜和暖，都悄悄收藏起来。', action)}<div id="life-archive">${lifeArchiveView()}</div>${bottomSearch()}</div>`;
+  const active = sectionModule('life');
+  if (active === 'archive') {
+    return `<div class="container page page-life page-module-standalone">${standaloneModuleHead('#life', '返回生活日记', 'MY LITTLE DAYS · ARCHIVE', '日记归档', '沿着时间，翻回某一天写下的日常与瞬间。', action, '#home?item=home-chapters', '返回目录')}<div id="life-archive">${lifeArchiveView()}</div></div>`;
+  }
+  return `<div class="container page page-life">${pageHead('MY LITTLE DAYS', '生活日记 <img class="paper-flower" src="./assets/garden-flower.svg" alt="" width="48" height="48">', '把日常里的甜和暖，都悄悄收藏起来。', action)}${renderSectionEntries('life')}${bottomSearch()}</div>`;
 }
 function articlesPage() {
   const posts = state.posts.filter(post => post.type === 'article').slice().sort(postOrder);
@@ -785,16 +1151,12 @@ function articlesPage() {
   const content = selected ? `<article class="personal-article" id="post-${esc(selected.id)}"><a class="article-back" href="#articles">← 所有文章</a><header><div class="article-meta"><time datetime="${esc(postDay(selected))}">${date(`${postDay(selected)}T12:00:00`)}</time><span>${esc(selected.tag || '随笔与想法')}</span></div><h2>${esc(selected.title)}</h2>${selected.updatedAt ? `<small>更新于 ${date(selected.updatedAt)}</small>` : ''}</header><div class="article-body">${writingRender(selected)}</div>${postImageGallery(selected.images)}<footer>${actions(selected)}<a class="article-back" href="#articles">回到文章列表 ↗</a></footer></article>` : targetId ? '<div class="article-empty"><h2>这篇文章暂时找不到了</h2><a class="article-back" href="#articles">返回文章列表 ↗</a></div>' : `<div class="article-list-heading"><span>慢慢写，慢慢想。</span><small>${posts.length} 篇文章</small></div><div class="article-list">${posts.map((post,index) => `<article class="article-list-item"><div class="article-list-index" aria-hidden="true">${String(index+1).padStart(2,'0')}</div><div class="article-list-copy"><div class="article-meta"><time datetime="${esc(postDay(post))}">${date(`${postDay(post)}T12:00:00`)}</time><span>${esc(post.tag || '随笔与想法')}</span></div><h2><a href="#articles?item=${encodeURIComponent(`post-${post.id}`)}">${esc(post.title)}</a></h2><p>${esc(postExcerpt(post))}</p><div class="article-list-footer"><a class="article-read" href="#articles?item=${encodeURIComponent(`post-${post.id}`)}">阅读全文 <span aria-hidden="true">↗</span></a>${actions(post)}</div></div></article>`).join('') || '<div class="article-empty"><span aria-hidden="true">✳</span><h2>给还没写下的想法，留一页空白。</h2><p>关于生活的思考、偶然的感悟，或是一段想认真说的话。</p></div>'}</div>`;
   return `<div class="container page page-articles">${pageHead('PERSONAL ESSAYS','个人文章','写下自己的想法，也留下思考的过程。',state.admin ? writingActions('article', '＋ 写一篇文章') : '')}<section class="personal-writing" aria-label="个人文章">${content}</section>${bottomSearch()}</div>`;
 }
-function studySection(post) {
-  if (post.section === 'work' || post.section === 'learning') return post.section;
-  return /工作|职场|实习|会议/.test(post.tag || '') ? 'work' : 'learning';
-}
 function studyPostCard(post, index) {
-  return `<article id="post-${esc(post.id)}" class="post-card paper-card"><div class="post-top"><div class="post-label"><span class="post-number" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span><span class="tag">${esc(post.tag || (studySection(post) === 'work' ? '工作记录' : '学习笔记'))}</span></div><time class="date" datetime="${esc(postDay(post))}">${date(`${postDay(post)}T12:00:00`)}</time></div><h2><a class="post-title-link" href="${postLink(post)}">${esc(post.title)}</a></h2><p class="post-excerpt">${esc(postExcerpt(post))}</p><a class="article-read" href="${postLink(post)}">阅读全文 <span aria-hidden="true">↗</span></a><div class="post-foot"><span>${post.updatedAt ? `✎ 编辑于 ${date(post.updatedAt)}` : '🥔 写给今天的自己'}</span>${state.admin ? `<span class="admin-actions"><button class="quiet-button" data-action="edit-post" data-id="${esc(post.id)}">编辑</button><button class="quiet-button" data-action="delete-post" data-id="${esc(post.id)}">删除</button></span>` : '<span>✦</span>'}</div></article>`;
+  return `<article id="post-${esc(post.id)}" class="post-card paper-card"><div class="post-top"><div class="post-label"><span class="post-number" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span><span class="tag">${esc(post.tag || (post.planId ? '阶段学习更新' : studySection(post) === 'work' ? '工作记录' : '学习笔记'))}</span></div><time class="date" datetime="${esc(postDay(post))}">${date(`${postDay(post)}T12:00:00`)}</time></div><h2><a class="post-title-link" href="${postLink(post)}">${esc(post.title)}</a></h2><p class="post-excerpt">${esc(postExcerpt(post))}</p><a class="article-read" href="${postLink(post)}">阅读全文 <span aria-hidden="true">↗</span></a><div class="post-foot"><span>${post.updatedAt ? `✎ 编辑于 ${date(post.updatedAt)}` : '🥔 写给今天的自己'}</span>${state.admin ? `<span class="admin-actions"><button class="quiet-button" data-action="edit-post" data-id="${esc(post.id)}">编辑</button><button class="quiet-button" data-action="delete-post" data-id="${esc(post.id)}">删除</button></span>` : '<span>✦</span>'}</div></article>`;
 }
 const studyCalendarState = { learning: { month: '', day: '' }, work: { month: '', day: '' } };
 function archivedStudyPosts(section) {
-  return state.posts.filter(post => post.type === 'study' && studySection(post) === section && postDay(post) !== localDay());
+  return state.posts.filter(post => post.type === 'study' && studySection(post) === section && !post.planId && postDay(post) !== localDay());
 }
 function studyCalendarView(section, older) {
   const months = [...new Set(older.map(post => postDay(post).slice(0, 7)))].sort((a, b) => b.localeCompare(a));
@@ -830,7 +1192,7 @@ function studyCalendarView(section, older) {
 }
 function openStudyArchivedPost(id) {
   const post = state.posts.find(item => `post-${item.id}` === id && ['study', 'article'].includes(item.type));
-  if (!post) return null;
+  if (!post || post.planId) return null;
   const section = studySection(post);
   const archive = document.querySelector(`.study-lane-${section} .study-archive`);
   if (!archive) return null;
@@ -840,12 +1202,10 @@ function openStudyArchivedPost(id) {
   return document.getElementById(id);
 }
 function studyLane(section, title, English, icon, caption) {
-  const posts = state.posts.filter(post => post.type === 'study' && studySection(post) === section);
+  const posts = state.posts.filter(post => post.type === 'study' && studySection(post) === section && !post.planId);
   const today = posts.filter(post => postDay(post) === localDay());
   const older = posts.filter(post => postDay(post) !== localDay());
-  const activity = section === 'learning'
-    ? (typeof renderActivityPractice === 'function' ? renderActivityPractice() : '')
-    : (typeof renderActivityPanel === 'function' ? renderActivityPanel('github') : '');
+  const activity = section === 'work' && typeof renderActivityPanel === 'function' ? renderActivityPanel('github') : '';
   return `<section class="study-lane study-lane-${section}" id="study-${section}" aria-labelledby="study-${section}-title"><div class="study-lane-head"><div class="study-lane-icon" aria-hidden="true">${icon}</div><div><span class="study-kicker">${English} / ${String(posts.length).padStart(2, '0')}</span><h2 id="study-${section}-title">${title}</h2><p>${caption}</p></div>${state.admin ? writingActions('study', '＋ 写一篇', section) : ''}</div>${activity}<div class="study-today"><div class="study-subhead"><span>今天的记录</span><time datetime="${localDay()}">${date(new Date())}</time></div>${today.length ? today.map((post, index) => studyPostCard(post, index)).join('') : '<div class="study-today-empty">今天还没有新记录，留一页给正在发生的故事。</div>'}</div><div class="study-archive" data-section="${section}">${studyCalendarView(section, older)}</div></section>`;
 }
 function readingPlanCard() {
@@ -1235,21 +1595,63 @@ function readingLogEditor(id, logId) {
   if (!log || !state.admin) return;
   openModal(`<h2>编辑阅读日志</h2><p>保留原始记录时间，修正进度或心得。</p><form id="reading-log-form" data-id="${esc(id)}" data-log="${esc(logId)}"><label for="log-progress">当时的阅读进度</label><input class="field" type="number" min="0" max="100" step="1" name="progress" id="log-progress" required value="${Number(log.progress) || 0}"><label for="log-note">这次的心得</label><textarea class="field" id="log-note" name="note" maxlength="2000">${esc(log.note)}</textarea><p class="form-error" role="alert"></p><button class="btn" type="submit">保存日志</button></form>`);
 }
-function growthPageNav(page) {
-  return `<nav class="growth-page-nav" aria-label="学习与工作页面"><a href="#study" ${page === 'study' ? 'aria-current="page"' : ''}><span>01 / LEARNING</span>学习手记 ↗</a><a href="#work" ${page === 'work' ? 'aria-current="page"' : ''}><span>02 / WORK</span>工作记录 ↗</a></nav>`;
+function studyPlansListView() {
+  const plans = studyPlans();
+  const action = state.admin ? '<button class="btn tiny" type="button" data-action="new-study-plan">＋ 新建阶段</button>' : '';
+  return `${standaloneModuleHead('#study', '返回学习手记', 'STUDY PLANS', '阶段学习计划', '为每一段专注学习设立明确目标，并在阶段内连续沉淀更新。', action, '#home?item=home-chapters', '返回目录')}<section class="study-plans-section" id="study-plans" aria-label="学习阶段列表">${plans.length ? `<ol class="study-plan-list">${plans.map((plan, index) => {
+    const updates = studyPlanPosts(plan.id);
+    const latest = updates[0];
+    return `<li><article class="study-plan-card paper-card" id="plan-card-${esc(plan.id)}"><div class="study-plan-card-top"><span class="study-plan-order">阶段 ${String(plan.order || index + 1).padStart(2, '0')}</span><span class="study-plan-status status-${esc(plan.status)}">${esc(studyPlanStatusLabel(plan.status))}</span><span class="study-plan-count">${updates.length} 条学习更新</span></div><h2><a class="study-plan-enter" href="#study?module=plans&plan=${encodeURIComponent(plan.id)}">${esc(plan.title)}</a></h2><p class="study-plan-goal${plan.goal ? '' : ' is-empty'}">${esc(plan.goal || '阶段目标与任务待补充。')}</p>${latest ? `<div class="study-plan-latest"><small>最近更新 · ${date(`${postDay(latest)}T12:00:00`)}</small><span>${esc(latest.title)}</span></div>` : ''}<div class="study-plan-card-foot"><a class="article-read" href="#study?module=plans&plan=${encodeURIComponent(plan.id)}">查看阶段与更新 <span aria-hidden="true">↗</span></a>${state.admin ? `<span class="admin-actions"><button type="button" class="quiet-button" data-action="edit-study-plan" data-id="${esc(plan.id)}">编辑阶段</button><button type="button" class="quiet-button" data-action="delete-study-plan" data-id="${esc(plan.id)}">删除阶段</button></span>` : ''}</div></article></li>`;
+  }).join('')}</ol>` : `<div class="study-plans-empty paper-card"><span class="study-kicker">STUDY PLANS</span><h2>还没有建立阶段学习计划</h2><p>${state.admin ? '创建第一个学习阶段，把目标拆分并持续记录阶段推进。' : '阶段学习计划正在准备中，请先看看随手记录或阅读书库。'}</p>${state.admin ? '<button class="btn tiny" type="button" data-action="new-study-plan">＋ 新建第一个阶段</button>' : ''}</div>`}</section>`;
+}
+function studyPlanDetailView(planId) {
+  const plan = findStudyPlan(planId);
+  if (!plan) {
+    return `${standaloneModuleHead('#study', '返回学习手记', 'STUDY PLANS', '阶段学习计划', '未找到这个学习阶段，可能已被删除。', '', '#study?module=plans', '返回阶段列表')}<div class="article-empty"><h2>未找到对应的学习阶段</h2><a class="article-back" href="#study?module=plans">返回所有阶段计划 ↗</a></div>`;
+  }
+  const updates = studyPlanPosts(plan.id);
+  const adminBar = state.admin ? `<div class="study-plan-admin-bar">${writingActions('study', '＋ 发布学习更新', 'learning', plan.id)}<div class="study-plan-edit-actions"><button type="button" class="quiet-button" data-action="edit-study-plan" data-id="${esc(plan.id)}">编辑阶段</button><button type="button" class="quiet-button" data-action="delete-study-plan" data-id="${esc(plan.id)}">删除阶段</button></div></div>` : '';
+  return `${moduleNavLinks('#study', '返回学习手记', '#study?module=plans', '所有阶段计划')}<section class="study-plan-detail paper-card" id="plan-${esc(plan.id)}" aria-labelledby="study-plan-detail-title"><div class="study-plan-card-top"><span class="study-plan-order">阶段 ${String(plan.order || 1).padStart(2, '0')}</span><span class="study-plan-status status-${esc(plan.status)}">${esc(studyPlanStatusLabel(plan.status))}</span><span class="study-plan-count">${updates.length} 条学习更新</span></div><h1 id="study-plan-detail-title">${esc(plan.title)}</h1><p class="study-plan-goal-body${plan.goal ? '' : ' is-empty'}">${esc(plan.goal || '还没有填写阶段目标说明。')}</p>${adminBar}</section><section class="study-plan-updates" aria-label="本阶段学习更新"><div class="study-plan-updates-head"><h2>阶段学习更新</h2><span>仅显示归属于当前阶段的记录</span></div>${updates.length ? `<div class="study-plan-updates-grid">${updates.map((post, index) => studyPostCard(post, index)).join('')}</div>` : '<p class="study-plan-updates-empty">这个阶段还没有学习更新，留白等第一条推进记录写下。</p>'}</section>`;
 }
 function studyPage() {
-  return `<div class="container page page-study">${pageHead('LEARNING NOTES', '学习手记 📖', '把读到的、想到的，慢慢收进日子里。')}${growthPageNav('study')}${studyLane('learning', '学习内容', 'LEARNING', '✏️', '一点点积累，慢慢长成喜欢的样子。')}${readingPlanCard()}${readingHistoryView()}${bottomSearch()}</div>`;
+  const active = sectionModule('study');
+  if (active === 'notes') {
+    return `<div class="container page page-study page-module-standalone">${standaloneModuleHead('#study', '返回学习手记', 'LEARNING NOTES · CASUAL', '随手学习记录', '日常零散的笔记、实验与灵感，保持日期归档。', '', '#home?item=home-chapters', '返回目录')}${studyLane('learning', '随手学习记录', 'LEARNING', '✏️', '一点点积累，慢慢长成喜欢的样子。')}</div>`;
+  }
+  if (active === 'plans') {
+    const planId = activeStudyPlanId();
+    return `<div class="container page page-study page-module-standalone">${planId ? studyPlanDetailView(planId) : studyPlansListView()}</div>`;
+  }
+  if (active === 'practice') {
+    return `<div class="container page page-study page-module-standalone">${standaloneModuleHead('#study', '返回学习手记', 'LEARNING NOTES · PRACTICE', '刷题足迹', '洛谷与力扣每日解题记录，切换查看不同平台。', '', '#home?item=home-chapters', '返回目录')}${typeof renderActivityPractice === 'function' ? renderActivityPractice() : ''}</div>`;
+  }
+  if (active === 'reading') {
+    return `<div class="container page page-study page-module-standalone">${standaloneModuleHead('#study', '返回学习手记', 'LEARNING NOTES · READING', '阅读与书库', '记录当前阅读计划与历史读过的每本书。', '', '#home?item=home-chapters', '返回目录')}${readingPlanCard()}${readingHistoryView()}</div>`;
+  }
+  return `<div class="container page page-study">${pageHead('LEARNING NOTES', '学习手记 📖', '把读到的、想到的，慢慢收进日子里。')}${renderSectionEntries('study')}${bottomSearch()}</div>`;
 }
 function workPage() {
-  return `<div class="container page page-work">${pageHead('WORK JOURNAL', '工作记录 📎', '让正在做的事，一点点有了形状。')}${growthPageNav('work')}${typeof renderProjects === 'function' ? renderProjects() : ''}${studyLane('work', '工作内容', 'WORK', '📎', '把每个认真完成的瞬间，留在这里。')}${bottomSearch()}<footer class="work-updates-footer"><button type="button" class="work-updates-link" data-action="show-updates" aria-haspopup="dialog">更新日志</button><hr></footer></div>`;
+  const active = sectionModule('work');
+  if (active === 'projects') {
+    return `<div class="container page page-work page-module-standalone">${standaloneModuleHead('#work', '返回工作记录', 'WORK JOURNAL · PROJECTS', '项目记录', '记录正在推进的项目与已经完成的作品。', '', '#home?item=home-chapters', '返回目录')}${typeof renderProjects === 'function' ? renderProjects() : ''}</div>`;
+  }
+  if (active === 'records') {
+    return `<div class="container page page-work page-module-standalone">${standaloneModuleHead('#work', '返回工作记录', 'WORK JOURNAL · RECORDS', '工作记录', '日常工作笔记与 GitHub 代码提交记录。', '', '#home?item=home-chapters', '返回目录')}${studyLane('work', '工作内容', 'WORK', '📎', '把每个认真完成的瞬间，留在这里。')}</div>`;
+  }
+  if (active === 'updates') {
+    return `<div class="container page page-work page-module-standalone">${standaloneModuleHead('#work', '返回工作记录', 'WORK JOURNAL · CHANGELOG', '更新日志', '博客的新功能与修复记录 · 最近更新在前。', '', '#home?item=home-chapters', '返回目录')}${blogUpdatesView(true)}</div>`;
+  }
+  return `<div class="container page page-work">${pageHead('WORK JOURNAL', '工作记录 📎', '让正在做的事，一点点有了形状。')}${renderSectionEntries('work')}${bottomSearch()}</div>`;
 }
 function blogUpdates() {
   return state.posts.filter(post => post.type === 'update').slice().sort((a, b) => postOrder(a, b) || String(a.id).localeCompare(String(b.id)));
 }
-function blogUpdatesModal() {
+function blogUpdatesView(inline = false) {
   const updates = blogUpdates();
-  openModal(`<section class="blog-updates" aria-labelledby="blog-updates-title"><header class="blog-updates-heading"><div><span class="journal-kicker">CHANGELOG</span><h2 id="blog-updates-title">更新日志</h2><p>博客的新功能与修复记录 · 最近更新在前</p></div>${state.admin ? writingActions('update', '＋ 写更新') : ''}</header>${updates.length ? `<ol class="blog-updates-list">${updates.map(post => `<li><article id="post-${esc(post.id)}"><time datetime="${esc(postDay(post))}">${date(`${postDay(post)}T12:00:00`)}</time>${post.tag ? `<span class="blog-update-tag">${esc(post.tag)}</span>` : ''}<h3><a href="${postLink(post)}">${esc(post.title)}</a></h3><p class="post-excerpt">${esc(postExcerpt(post))}</p><a class="article-read" href="${postLink(post)}">阅读全文 ↗</a>${state.admin ? `<div class="admin-actions"><button type="button" class="quiet-button" data-action="edit-post" data-id="${esc(post.id)}">编辑</button><button type="button" class="quiet-button" data-action="delete-post" data-id="${esc(post.id)}">删除</button></div>` : ''}</article></li>`).join('')}</ol>` : '<p class="blog-updates-empty">还没有更新记录。</p>'}</section>`);
+  return `<section class="blog-updates${inline ? ' blog-updates-inline' : ''}" aria-labelledby="blog-updates-title"><header class="blog-updates-heading"><div><span class="journal-kicker">CHANGELOG</span><h2 id="blog-updates-title">更新日志</h2><p>博客的新功能与修复记录 · 最近更新在前</p></div>${state.admin ? writingActions('update', '＋ 写更新') : ''}</header>${updates.length ? `<ol class="blog-updates-list">${updates.map(post => `<li><article id="post-${esc(post.id)}"><time datetime="${esc(postDay(post))}">${date(`${postDay(post)}T12:00:00`)}</time>${post.tag ? `<span class="blog-update-tag">${esc(post.tag)}</span>` : ''}<h3><a href="${postLink(post)}">${esc(post.title)}</a></h3><p class="post-excerpt">${esc(postExcerpt(post))}</p><a class="article-read" href="${postLink(post)}">阅读全文 ↗</a>${state.admin ? `<div class="admin-actions"><button type="button" class="quiet-button" data-action="edit-post" data-id="${esc(post.id)}">编辑</button><button type="button" class="quiet-button" data-action="delete-post" data-id="${esc(post.id)}">删除</button></div>` : ''}</article></li>`).join('')}</ol>` : '<p class="blog-updates-empty">还没有更新记录。</p>'}</section>`;
+}
+function blogUpdatesModal() {
+  openModal(blogUpdatesView(false));
   modal.setAttribute('aria-labelledby', 'blog-updates-title');
 }
 function todaysQuote() {
@@ -1327,6 +1729,18 @@ function githubEditor(profile) {
   const github = githubContact(profile);
   return `<fieldset class="github-editor"><legend>⌘ GitHub</legend><label for="profile-github">用户名</label><input class="field" id="profile-github" name="github" value="${esc(github.name)}" maxlength="120" placeholder="例如：octocat"><label for="profile-githubUrl">主页链接</label><input class="field" id="profile-githubUrl" name="githubUrl" type="url" value="${esc(github.supplied || github.href)}" maxlength="500" placeholder="https://github.com/octocat"><p>粘贴完整网址后，访客点击用户名即可打开；只填用户名时会自动生成 GitHub 主页链接。</p></fieldset>`;
 }
+function socialContact(label, value, handlePrefix, websites) {
+  const text = String(value || '').trim();
+  const handle = text.replace(/^@/, '');
+  if (/^[a-z\d_]+$/i.test(handle)) return [label, '@' + handle, handlePrefix + handle];
+  try {
+    const url = new URL(text);
+    if (['https:', 'http:'].includes(url.protocol) && websites.includes(url.hostname) && !url.username && !url.password && !url.port) {
+      return [label, text, url.href];
+    }
+  } catch { /* Display saved contact text even when it does not form a link. */ }
+  return [label, text, ''];
+}
 function contactRows(profile) {
   const phone = String(profile.phone || '').trim();
   const phoneHref = /^\+?[\d\s().-]{5,30}$/.test(phone) ? `tel:${phone.replace(/[^\d+]/g, '')}` : '';
@@ -1336,14 +1750,23 @@ function contactRows(profile) {
     ['📱 电话', phone, phoneHref],
     ['🐧 QQ', profile.qq, ''],
     ['💬 微信', profile.wechat, ''],
-    ['⌘ GitHub', github.name || (github.href ? 'GitHub 主页' : ''), github.href]
+    ['⌘ GitHub', github.name || (github.href ? 'GitHub 主页' : ''), github.href],
+    socialContact('𝕏 X', profile.x, 'https://x.com/', ['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com']),
+    socialContact('➤ Telegram', profile.telegram, 'https://t.me/', ['t.me', 'telegram.me'])
   ];
   return rows.filter(([, value]) => value).map(([label, value, href]) => `<div><span>${label}</span>${href ? `<a href="${esc(href)}"${/^https?:/.test(href) ? ' class="contact-external-link" target="_blank" rel="noopener noreferrer"' : ''}>${esc(value)}${/^https?:/.test(href) ? '<i aria-hidden="true">↗</i>' : ''}</a>` : esc(value)}</div>`).join('');
+}
+function aboutProjectsCard() {
+  const projects = state.projects || [];
+  const active = projects.filter(item => item.status === 'active');
+  const completed = projects.filter(item => item.status === 'completed');
+  const names = active.slice(0, 2).map(item => item.title).filter(Boolean).join(' · ');
+  return `<a class="about-project-entry" href="#work?module=projects"><span class="about-project-head"><span class="about-project-label">🗂️ 项目与作品</span><span class="about-project-arrow" aria-hidden="true">↗</span></span><strong class="about-project-title">项目记录</strong><span class="about-project-meta">${active.length} 项进行中 · ${completed.length} 项已完成${names ? ` · ${esc(names)}` : ''}</span></a>`;
 }
 function about() {
   const p = state.profile;
   const [original, translation, source] = todaysQuote();
-  return `<div class="container page page-about">${pageHead('NICE TO MEET YOU', '关于我 🎀', '你好呀，很高兴在这里与你相遇。', state.admin ? '<button class="btn tiny" data-action="edit-profile">✎ 编辑资料</button>' : '')}<div class="about-layout"><section id="profile" class="profile-card paper-card" aria-labelledby="profile-name"><header class="profile-identity"><div class="avatar">${p.avatar ? `<img src="${esc(previewImage(p.avatar))}" alt="${esc(p.name)}的头像">` : '🌸'}</div><div class="profile-identity-copy"><h2 id="profile-name">${esc(p.name)}</h2><div class="handle">@${esc((p.handle || "").replace(/^@+/, ""))}</div><p>${esc(p.intro)}</p></div></header>${p.bio ? `<div class="profile-bio"><span class="journal-kicker">A LETTER FROM ME</span><p>${esc(p.bio)}</p></div>` : ""}<div class="divider"></div><div class="meta"><div><span>📍 家乡</span>${esc(p.location)}</div>${contactRows(p)}${p.contactNote ? `<div class="contact-note">${esc(p.contactNote)}</div>` : ''}${p.birthday ? `<div><span>🎂 生日</span>${esc(p.birthday)}</div>` : ''}${p.workExperience ? `<div><span>💼 工作经历</span><div class="meta-detail">${esc(p.workExperience)}</div></div>` : ''}${educationRows(p)}${hobbyGrid(p)}</div></section></div><aside class="about-content quote-note" aria-label="今日寄语"><div class="quote-note-label"><span>✦ 今日寄语</span><small>A LITTLE LIGHT FOR YOU</small></div><div class="quote-note-body"><h2>送你一点小小光亮</h2><button class="saber-scene" data-day="${localDay()}" type="button" aria-label="让 Saber 举高寄语框" aria-pressed="false"><span class="saber-lift"><span class="saber-frame"><span class="saber-frame-label">A LITTLE LIGHT FOR YOU</span><span class="saber-quote-original">${esc(original)}</span><span class="saber-quote-translation">${esc(translation)}</span><span class="saber-quote-source">— ${esc(source)}</span><span class="saber-spark" aria-hidden="true">✦</span></span><img class="saber-character" src="./assets/saber-frame.png?preview=1" alt="Saber 双手托着寄语框" width="1176" height="1337"></span><span class="saber-hint">点点我，把小小光亮举高一点 ↑</span></button></div></aside>${bottomSearch()}</div>`;
+  return `<div class="container page page-about">${pageHead('NICE TO MEET YOU', '关于我 🎀', '你好呀，很高兴在这里与你相遇。', state.admin ? '<button class="btn tiny" data-action="edit-profile">✎ 编辑资料</button>' : '')}<div class="about-layout"><section id="profile" class="profile-card paper-card" aria-labelledby="profile-name"><header class="profile-identity"><div class="avatar">${p.avatar ? `<img src="${esc(previewImage(p.avatar))}" alt="${esc(p.name)}的头像">` : '🌸'}</div><div class="profile-identity-copy"><h2 id="profile-name">${esc(p.name)}</h2><div class="handle">@${esc((p.handle || "").replace(/^@+/, ""))}</div><p>${esc(p.intro)}</p></div></header>${p.bio ? `<div class="profile-bio"><span class="journal-kicker">A LETTER FROM ME</span><p>${esc(p.bio)}</p></div>` : ""}<div class="divider"></div><div class="meta"><div><span>📍 家乡</span>${esc(p.location)}</div>${contactRows(p)}${p.contactNote ? `<div class="contact-note">${esc(p.contactNote)}</div>` : ''}${p.birthday ? `<div><span>🎂 生日</span>${esc(p.birthday)}</div>` : ''}${p.workExperience ? `<div><span>💼 工作经历</span><div class="meta-detail">${esc(p.workExperience)}</div></div>` : ''}${aboutProjectsCard()}${educationRows(p)}${hobbyGrid(p)}</div></section></div><aside class="about-content quote-note" aria-label="今日寄语"><div class="quote-note-label"><span>✦ 今日寄语</span><small>A LITTLE LIGHT FOR YOU</small></div><div class="quote-note-body"><h2>送你一点小小光亮</h2><button class="saber-scene" data-day="${localDay()}" type="button" aria-label="让 Saber 举高寄语框" aria-pressed="false"><span class="saber-lift"><span class="saber-frame"><span class="saber-frame-label">A LITTLE LIGHT FOR YOU</span><span class="saber-quote-original">${esc(original)}</span><span class="saber-quote-translation">${esc(translation)}</span><span class="saber-quote-source">— ${esc(source)}</span><span class="saber-spark" aria-hidden="true">✦</span></span><img class="saber-character" src="./assets/saber-frame.png?preview=1" alt="Saber 双手托着寄语框" width="1176" height="1337"></span><span class="saber-hint">点点我，把小小光亮举高一点 ↑</span></button></div></aside>${bottomSearch()}</div>`;
 }
 function bottomSearch() {
   return `<section class="page-bottom-search" aria-label="页面底部搜索">${searchPanel()}</section>`;
@@ -1456,12 +1879,13 @@ function passwordModal() {
   document.querySelector('#current-password')?.focus();
 }
 function writingRender(value) { return value.document || value.sourceUrl || value.attachments?.length ? window.BlogWriter.render(value) : esc(value.content); }
-function writingActions(type, label, section = '') {
-  return `<div class="writing-actions"><button type="button" class="btn tiny" data-action="new-post" data-type="${type}" data-section="${section}">${label}</button><button type="button" class="quiet-button" data-action="edit-day" data-type="${type}" data-section="${section}">按日期编辑</button><button type="button" class="quiet-button" data-action="open-drafts" data-type="${type}" data-section="${section}">草稿箱</button></div>`;
+function writingActions(type, label, section = '', planId = '') {
+  const planAttr = planId ? ` data-plan-id="${esc(planId)}"` : '';
+  return `<div class="writing-actions"><button type="button" class="btn tiny" data-action="new-post" data-type="${type}" data-section="${section}"${planAttr}>${label}</button>${planId ? '' : `<button type="button" class="quiet-button" data-action="edit-day" data-type="${type}" data-section="${section}">按日期编辑</button>`}<button type="button" class="quiet-button" data-action="open-drafts" data-type="${type}" data-section="${section}"${planAttr}>草稿箱</button></div>`;
 }
 function dayEditor(type, section = 'learning', day = localDay(), month = day.slice(0, 7)) {
   if (!state.admin || !['life', 'study', 'article', 'update'].includes(type)) return;
-  const scopePosts = state.posts.filter(post => post.type === type && (type !== 'study' || studySection(post) === section)).sort(postOrder);
+  const scopePosts = state.posts.filter(post => post.type === type && (type !== 'study' || (studySection(post) === section && !post.planId))).sort(postOrder);
   const posts = scopePosts.filter(post => postDay(post) === day);
   const counts = new Map();
   for (const post of scopePosts) counts.set(postDay(post), (counts.get(postDay(post)) || 0) + 1);
@@ -1527,16 +1951,26 @@ function dayEditor(type, section = 'learning', day = localDay(), month = day.sli
   });
 }
 function writingContext() {
-  return { openModal, toast, getPost: id => state.posts.find(post => post.id === id), published: async post => {
+  return { openModal, toast, getPost: id => state.posts.find(post => post.id === id), planTitle: id => findStudyPlan(id)?.title || '', published: async post => {
     state.posts = state.posts.filter(item => item.id !== post.id); state.posts.unshift(post);
     await requestModalClose(); render();
-    if (post.type === 'update') blogUpdatesModal();
-    else location.hash = `${postPage(post)}?item=${encodeURIComponent(`post-${post.id}`)}`;
+    if (post.type === 'update') {
+      if (route() !== 'work' || sectionModule('work') !== 'updates') location.hash = '#work?module=updates';
+    } else location.hash = `${postPage(post)}?item=${encodeURIComponent(`post-${post.id}`)}`;
   }};
 }
-function postModal(type, post = null, section = 'learning', day) {
-  if (post?.type === 'study') section = studySection(post);
-  return window.BlogWriter.open({type,post,section,date:day}, writingContext());
+function postModal(type, post = null, section = 'learning', day, planId = '') {
+  if (post?.type === 'study') {
+    section = studySection(post);
+    if (!planId && post.planId) planId = post.planId;
+  }
+  return window.BlogWriter.open({type,post,section,date:day,planId,planTitle:planId ? findStudyPlan(planId)?.title || '' : ''}, writingContext());
+}
+function studyPlanModal(plan = null) {
+  if (!state.admin) return;
+  const nextOrder = (state.studyPlans || []).reduce((max, item) => Math.max(max, Number(item.order) || 0), 0) + 1;
+  openModal(`<h2>${plan ? '编辑学习阶段' : '新建学习阶段'}</h2><p>设置阶段标题、目标与顺序，打开阶段后即可发布仅属于该阶段的学习更新。</p><form id="study-plan-form" ${plan ? `data-id="${esc(plan.id)}"` : ''}><label for="study-plan-title">阶段标题</label><input class="field" id="study-plan-title" name="title" maxlength="80" value="${esc(plan?.title)}" required placeholder="例如：计算机网络与服务端实践"><label for="study-plan-goal">阶段目标 / 任务说明</label><textarea class="field" id="study-plan-goal" name="goal" maxlength="2000" placeholder="写下目标、任务拆分或重点方向…">${esc(plan?.goal)}</textarea><div class="study-plan-form-row"><div><label for="study-plan-status">阶段状态</label><select class="field" id="study-plan-status" name="status"><option value="planned" ${(plan?.status || 'active') === 'planned' ? 'selected' : ''}>计划中</option><option value="active" ${(plan?.status || 'active') === 'active' ? 'selected' : ''}>进行中</option><option value="completed" ${(plan?.status || 'active') === 'completed' ? 'selected' : ''}>已完成</option></select></div><div><label for="study-plan-order">阶段顺序</label><input class="field" id="study-plan-order" name="order" type="number" min="1" max="999" step="1" value="${Number(plan?.order) || nextOrder}" required></div></div><p class="form-error" role="alert"></p><button class="btn" type="submit">${plan ? '保存阶段' : '创建阶段'}</button></form>`);
+  document.querySelector('#study-plan-title')?.focus();
 }
 function readingPlanModal() {
   const plan = state.readingPlan || {};
@@ -1558,7 +1992,9 @@ function profileModal() {
     ['hobbies', '爱好'], ['workExperience', '工作经历', 'textarea', 2000],
     ['educationStages', '教育经历'], ['email', '联系邮箱', 'email', 120],
     ['phone', '电话', 'tel', 40], ['qq', '🐧 QQ', 'text', 30],
-    ['wechat', '微信', 'text', 60], ['githubContact', 'GitHub'], ['contactNote', '联系备注', 'textarea', 300]
+    ['wechat', '微信', 'text', 60], ['githubContact', 'GitHub'],
+    ['x', 'X 用户名或主页链接', 'text', 240], ['telegram', 'Telegram 用户名或 t.me 链接', 'text', 240],
+    ['contactNote', '联系备注', 'textarea', 300]
   ];
   openModal(`<h2>编辑个人资料 🎀</h2><form id="profile-form"><label for="profile-avatar">上传头像（PNG、JPEG、WebP，最多 5 MB）</label><input class="field" id="profile-avatar" type="file" name="avatarFile" accept="image/png,image/jpeg,image/webp"><div class="avatar-preview">${p.avatar ? `<img src="${esc(p.avatar)}" alt="当前头像">` : '🌸'}</div><button type="button" class="quiet-button" data-crop-avatar ${p.avatar ? '' : 'hidden'}>裁剪头像</button>${fields.map(([key, label, type, max]) => key === 'hobbies' ? hobbyEditor(p) : key === 'educationStages' ? educationEditor(p) : key === 'githubContact' ? githubEditor(p) : `<label for="profile-${key}"${key === 'qq' ? ' aria-label="QQ 号码"' : ''}>${label}</label>${type === 'textarea' ? `<textarea class="field" id="profile-${key}" name="${key}" maxlength="${max}">${esc(p[key])}</textarea>` : `<input class="field" id="profile-${key}" type="${type}" name="${key}" value="${esc(p[key])}" maxlength="${max}">`}`).join('')}<button class="btn" type="submit">保存资料</button></form>`);
 }
@@ -1738,6 +2174,17 @@ app.addEventListener('click', event => {
   if (chapter && event.button === 0 && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
     chapterNavigatePending = chapter.getAttribute('href');
   }
+  const moduleEntry = event.target.closest('.section-entries [data-module-theme]');
+  if (moduleEntry && event.button === 0 && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+    const anchor = moduleEntry.querySelector('.pond-stone') || moduleEntry.querySelector('.paper-plane-art') || moduleEntry;
+    moduleTransitionPending = {
+      hash: moduleEntry.getAttribute('href'),
+      theme: moduleEntry.dataset.moduleTheme,
+      cardRect: moduleEntry.getBoundingClientRect?.() || null,
+      anchorRect: anchor.getBoundingClientRect?.() || null,
+      title: moduleEntry.querySelector('.section-entry-title')?.textContent || ''
+    };
+  }
   const lifeFilter = event.target.closest('[data-life-year], [data-life-month]');
   if (lifeFilter) {
     const yearFilter = lifeFilter.hasAttribute('data-life-year');
@@ -1879,10 +2326,25 @@ document.addEventListener('click', async event => {
     if (action === 'delete-friend' && state.admin && confirm('确定删除这条友链吗？')) { await request(`/api/friends/${id}`, { method: 'DELETE' }); state.friends = state.friends.filter(item => item.id !== id); render(); toast('友链已删除'); }
     if (action === 'new-topic') newTopicModal(button.getBoundingClientRect());
     if (action === 'edit-mood' && state.admin) moodModal(moodDate || localDay());
-    if (action === 'open-drafts' && state.admin) await window.BlogWriter.drafts({type,section}, writingContext());
+    if (action === 'open-drafts' && state.admin) await window.BlogWriter.drafts({type,section,planId:button.dataset.planId || '',planTitle:button.dataset.planId ? findStudyPlan(button.dataset.planId)?.title || '' : ''}, writingContext());
     if (action === 'edit-day' && state.admin) dayEditor(type, section);
-    if (action === 'new-post' && state.admin) await postModal(type, null, section, moodDate);
+    if (action === 'new-post' && state.admin) await postModal(type, null, section, moodDate, button.dataset.planId || '');
     if (action === 'edit-post') { const post = state.posts.find(post => post.id === id); if (post) await postModal(post.type, post); }
+    if (action === 'new-study-plan' && state.admin) studyPlanModal();
+    if (action === 'edit-study-plan' && state.admin) { const plan = findStudyPlan(id); if (plan) studyPlanModal(plan); }
+    if (action === 'delete-study-plan' && state.admin) {
+      const plan = findStudyPlan(id);
+      if (!plan) return;
+      const updates = studyPlanPosts(id).length;
+      const prompt = updates ? `确定删除学习阶段「${plan.title}」吗？该阶段下已有的 ${updates} 条学习更新及对应草稿也会一并删除，且不可撤销。` : `确定删除学习阶段「${plan.title}」及其草稿吗？`;
+      if (!confirm(prompt)) return;
+      const result = await request(`/api/study-plans/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      state.studyPlans = (state.studyPlans || []).filter(item => item.id !== id);
+      state.posts = state.posts.filter(post => post.planId !== id);
+      if (activeStudyPlanId() === id) location.hash = '#study?module=plans';
+      else render();
+      toast(result.deletedPosts ? `已删除阶段及 ${result.deletedPosts} 条关联更新` : '学习阶段已删除');
+    }
     if (action === 'edit-topic') { const topic = state.topics.find(topic => topic.id === id); if (topic) topicModal(topic); }
     if (action === 'edit-profile') profileModal();
     if (action === 'edit-reading-plan' && state.admin) readingPlanModal();
@@ -1905,13 +2367,13 @@ document.addEventListener('click', async event => {
     if (action === 'edit-reading-log' && state.admin) readingLogEditor(id, button.dataset.log);
     if (action === 'change-password') passwordModal();
     if (action === 'logout') { await request('/api/logout', { method: 'POST' }); state.admin = false; state.friends = await request('/api/friends'); await requestModalClose(); render(); toast('已退出登录'); }
-    if (action === 'delete-post' && confirm('确定删除这篇内容吗？')) { const isUpdate = state.posts.some(post => post.id === id && post.type === 'update'); await request(`/api/posts/${id}`, { method: 'DELETE' }); state.posts = state.posts.filter(p => p.id !== id); if (isUpdate) { await requestModalClose(); render(); blogUpdatesModal(); } else if (location.hash.includes('?item=post-')) location.hash = `#${route()}`; else render(); toast('内容已删除'); }
+    if (action === 'delete-post' && confirm('确定删除这篇内容吗？')) { const targetPost = state.posts.find(post => post.id === id); const reopenUpdates = targetPost?.type === 'update' && modal.open; await request(`/api/posts/${id}`, { method: 'DELETE' }); state.posts = state.posts.filter(p => p.id !== id); if (reopenUpdates) { await requestModalClose(); render(); blogUpdatesModal(); } else if (location.hash.includes('?item=post-')) location.hash = targetPost ? postListHash(targetPost) : `#${route()}`; else render(); toast('内容已删除'); }
     if (action === 'delete-topic' && confirm('确定删除这条留言和所有回复吗？')) { await request(`/api/topics/${id}`, { method: 'DELETE' }); state.topics = state.topics.filter(t => t.id !== id); render(); toast('留言已删除'); }
   } catch (error) { toast(error.message); }
 });
 document.addEventListener('submit', async event => {
   const form = event.target;
-  if (form.id === 'writer-form') return; if (!['friend-form','login-form','password-form','post-form','profile-form','reading-plan-form','reading-book-form','reading-log-form','mood-form','topic-form','topic-edit-form'].includes(form.id) && !form.matches('.reply-form')) return;
+  if (form.id === 'writer-form') return; if (!['friend-form','login-form','password-form','post-form','study-plan-form','profile-form','reading-plan-form','reading-book-form','reading-log-form','mood-form','topic-form','topic-edit-form'].includes(form.id) && !form.matches('.reply-form')) return;
   event.preventDefault(); const button = form.querySelector('button[type="submit"]'); button.disabled = true;
   const originalButtonText = button.textContent;
   if (form.matches('.reply-form')) {
@@ -1953,7 +2415,19 @@ document.addEventListener('submit', async event => {
       await request('/api/password', { method: 'PUT', body: JSON.stringify(values) });
       form.reset(); state.admin = false; state.friends = await request('/api/friends'); await requestModalClose(); render(); toast('密码已修改，请使用新密码重新登录');
     }
-    if (form.id === 'post-form') { const editing = Boolean(form.dataset.id), previousPage = route(); const post = await request(editing ? `/api/posts/${form.dataset.id}` : '/api/posts', { method: editing ? 'PUT' : 'POST', body: JSON.stringify(values) }); if (editing) state.posts = state.posts.map(item => item.id === post.id ? post : item); else state.posts.unshift(post); await requestModalClose(); if (['study', 'work', 'articles'].includes(previousPage) && postPage(post) !== previousPage) location.hash = `${postPage(post)}?item=${encodeURIComponent(`post-${post.id}`)}`; else render(); if (post.type === 'update') blogUpdatesModal(); toast(post.type === 'update' ? (editing ? '更新日志已修改' : '更新日志已发布') : editing ? '动态已更新' : '动态发布成功'); }
+    if (form.id === 'post-form') { const editing = Boolean(form.dataset.id), previousPage = route(); const post = await request(editing ? `/api/posts/${form.dataset.id}` : '/api/posts', { method: editing ? 'PUT' : 'POST', body: JSON.stringify(values) }); if (editing) state.posts = state.posts.map(item => item.id === post.id ? post : item); else state.posts.unshift(post); await requestModalClose(); if (['study', 'work', 'articles'].includes(previousPage) && postPage(post) !== previousPage) location.hash = `${postPage(post)}?item=${encodeURIComponent(`post-${post.id}`)}`; else render(); if (post.type === 'update' && (route() !== 'work' || sectionModule('work') !== 'updates')) location.hash = '#work?module=updates'; toast(post.type === 'update' ? (editing ? '更新日志已修改' : '更新日志已发布') : editing ? '动态已更新' : '动态发布成功'); }
+    if (form.id === 'study-plan-form') {
+      if (!state.admin) return;
+      const editing = Boolean(form.dataset.id);
+      const saved = await request(editing ? `/api/study-plans/${encodeURIComponent(form.dataset.id)}` : '/api/study-plans', { method: editing ? 'PUT' : 'POST', body: JSON.stringify(values) });
+      state.studyPlans = (state.studyPlans || []).filter(item => item.id !== saved.id).concat(saved);
+      await requestModalClose();
+      if (!editing || activeStudyPlanId() === saved.id) {
+        if (location.hash !== `#study?module=plans&plan=${encodeURIComponent(saved.id)}`) location.hash = `#study?module=plans&plan=${encodeURIComponent(saved.id)}`;
+        else render();
+      } else render();
+      toast(editing ? '学习阶段已更新' : '学习阶段已创建');
+    }
     if (form.id === 'profile-form') {
       values.hobbyDetails = [...form.querySelectorAll('.hobby-row')].map(row => ({
         name: row.querySelector('.hobby-name').value.trim(),
@@ -2015,7 +2489,7 @@ document.addEventListener('submit', async event => {
       loginError.hidden = false;
       if (error.message === '密码不正确') form.elements.password.setAttribute('aria-invalid', 'true');
       button.textContent = '进入管理后台';
-    } else if ((['friend-form', 'profile-form', 'password-form', 'topic-form', 'reading-plan-form', 'reading-book-form', 'reading-log-form'].includes(form.id) || form.matches('.reply-form'))) {
+    } else if ((['friend-form', 'profile-form', 'password-form', 'study-plan-form', 'topic-form', 'reading-plan-form', 'reading-book-form', 'reading-log-form'].includes(form.id) || form.matches('.reply-form'))) {
       let message = form.querySelector('.form-error');
       if (!message) { message = document.createElement('p'); message.className = 'form-error'; message.setAttribute('role', 'alert'); button.before(message); }
       message.textContent = error.message;

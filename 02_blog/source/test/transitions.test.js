@@ -311,3 +311,105 @@ test('finishing a page arrival preserves the preview of a newly opened fan', asy
   assert.equal(h.node.hidden, false);
   assert.equal(h.bodyClasses.has('fan-previewing'), true);
 });
+
+test('themed module launch transitions cover overview clicks, cancel cleanly on rapid changes and skip reduced motion and deep links', async () => {
+  const build = (reduced = false) => {
+    const h = harness(reduced);
+    const layerAnimations = [];
+    const animateMock = () => (keyframes, options) => {
+      let resolve, reject;
+      const finished = new Promise((yes, no) => { resolve = yes; reject = no; });
+      const anim = { keyframes, options, finished, finish: resolve, cancelled: false, cancel() { this.cancelled = true; reject(new Error('cancelled')); } };
+      layerAnimations.push(anim);
+      return anim;
+    };
+    const element = { animate: animateMock() };
+    const stageLayer = {
+      hidden: true, className: 'module-stage-transition', innerHTML: '',
+      classList: { contains: name => name === 'module-stage-transition' },
+      animate: animateMock(),
+      querySelector: () => element,
+      querySelectorAll: () => [element, element]
+    };
+    h.context.window.innerWidth = 1200;
+    h.context.window.innerHeight = 800;
+    h.node.querySelector = selector => selector === '#module-stage-transition' ? stageLayer : null;
+    const prevDocQuery = h.context.document.querySelector;
+    h.context.document.querySelector = selector => selector === '#module-stage-transition' ? stageLayer : prevDocQuery(selector);
+    vm.runInContext('Object.assign(state, previewData); state.profile = previewData.profile; render = ({ preserveModuleTransition = false } = {}) => { if (!preserveModuleTransition) cancelModuleTransition(); commits.push(location.hash); document.body.dataset.page = route(); renderedModuleKey = `${route()}|${currentContextModule()?.module || ""}|${activeStudyPlanId()}|${readingPost()?.id || ""}`; };', h.context);
+    return { h, stageLayer, layerAnimations };
+  };
+
+  for (const [page, hash, theme] of [
+    ['work', '#work?module=projects', 'window'],
+    ['life', '#life?module=archive', 'pond'],
+    ['study', '#study?module=plans', 'plane']
+  ]) {
+    const { h, stageLayer, layerAnimations } = build(false);
+    h.body.dataset.page = page;
+    const entryLink = {
+      getAttribute: () => hash,
+      dataset: { moduleTheme: theme },
+      getBoundingClientRect: () => ({ left: 40, top: 120, width: 220, height: 110 }),
+      querySelector: () => ({ getBoundingClientRect: () => ({ left: 50, top: 130, width: 48, height: 48 }), textContent: '模块' })
+    };
+    for (const cb of h.handlers.click) cb({ target: { closest: selector => selector === '.section-entries [data-module-theme]' ? entryLink : null }, button: 0 });
+    h.context.location.hash = hash;
+    const nav = h.change();
+    assert.equal(stageLayer.hidden, false, theme);
+    assert.match(stageLayer.className, new RegExp(`is-${theme}`));
+    assert.deepEqual(h.commits, [], 'must hold commit until overview entrance animation finishes');
+    layerAnimations.splice(0).forEach(anim => anim.finish());
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(h.commits, [hash]);
+    assert.equal(stageLayer.hidden, false, 'preserveModuleTransition must keep overlay alive through reveal/fade-out');
+    layerAnimations.splice(0).forEach(anim => anim.finish());
+    await nav;
+    assert.equal(stageLayer.hidden, true);
+    assert.equal(stageLayer.innerHTML, '');
+  }
+
+  // Direct deep link / back-forward skips overview launch animation and commits immediately.
+  const deep = build(false);
+  deep.h.body.dataset.page = 'work';
+  vm.runInContext("renderedModuleKey = 'work|||'", deep.h.context);
+  deep.h.context.location.hash = '#work?module=projects';
+  const deepNav = deep.h.change();
+  assert.deepEqual(deep.h.commits, ['#work?module=projects']);
+  assert.equal(deep.stageLayer.hidden, true);
+  assert.equal(deep.layerAnimations.length, 0);
+  deep.h.animations[0].finish();
+  await deepNav;
+
+  // Rapid interruption cancels active module animation without leaving overlay stuck.
+  const rapid = build(false);
+  rapid.h.body.dataset.page = 'study';
+  const entry = {
+    getAttribute: () => '#study?module=notes', dataset: { moduleTheme: 'plane' },
+    getBoundingClientRect: () => ({ left: 20, top: 80, width: 200, height: 100 }),
+    querySelector: () => null
+  };
+  for (const cb of rapid.h.handlers.click) cb({ target: { closest: selector => selector === '.section-entries [data-module-theme]' ? entry : null }, button: 0 });
+  rapid.h.context.location.hash = '#study?module=notes';
+  const firstNav = rapid.h.change();
+  rapid.h.context.location.hash = '#about';
+  const overrideNav = rapid.h.change();
+  await firstNav;
+  assert.equal(rapid.layerAnimations[0].cancelled, true);
+  assert.equal(rapid.stageLayer.hidden, true);
+  rapid.h.animations[0].finish();
+  await new Promise(resolve => setImmediate(resolve));
+  rapid.h.animations[1].finish();
+  await overrideNav;
+  assert.deepEqual(rapid.h.commits, ['#about']);
+
+  // Reduced motion bypasses all overview launch overlays and commits synchronously.
+  const reduced = build(true);
+  reduced.h.body.dataset.page = 'life';
+  for (const cb of reduced.h.handlers.click) cb({ target: { closest: selector => selector === '.section-entries [data-module-theme]' ? entry : null }, button: 0 });
+  reduced.h.context.location.hash = '#life?module=archive';
+  await reduced.h.change();
+  assert.deepEqual(reduced.h.commits, ['#life?module=archive']);
+  assert.equal(reduced.layerAnimations.length, 0);
+  assert.equal(reduced.stageLayer.hidden, true);
+});

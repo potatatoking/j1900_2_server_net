@@ -19,15 +19,50 @@ async function setup() {
 test('learning and work pages isolate activities, archives, reading and project search', async () => {
   const { run, context } = await setup();
   context.location.hash = '#study';
-  const study = run('studyPage()');
-  assert.match(study, /data-source="luogu"/); assert.doesNotMatch(study, /data-source="github"|class="work-projects"|id="study-work"/);
-  assert.match(study, /id="reading-plan"|id="reading-library"/);
+  const studyOverview = run('studyPage()');
+  assert.match(studyOverview, /section-entries-study-planes/);
+  assert.match(studyOverview, /href="#study\?module=notes"[^>]*>[\s\S]*?随手学习记录/);
+  assert.match(studyOverview, /href="#study\?module=plans"[^>]*>[\s\S]*?阶段学习计划/);
+  assert.match(studyOverview, /href="#study\?module=practice"[^>]*>[\s\S]*?刷题足迹/);
+  assert.match(studyOverview, /href="#study\?module=reading"[^>]*>[\s\S]*?阅读与书库/);
+  assert.match(studyOverview, /id="site-search"/);
+  assert.doesNotMatch(studyOverview, /data-source="luogu"|data-source="github"|id="reading-plan"|id="study-learning"/);
+  context.location.hash = '#study?module=notes';
+  const studyNotes = run('studyPage()');
+  assert.match(studyNotes, /href="#study">← 返回学习手记/);
+  assert.match(studyNotes, /id="study-learning"/);
+  assert.doesNotMatch(studyNotes, /section-entries-study|id="site-search"|data-source="luogu"|data-source="github"|id="reading-plan"/);
+  context.location.hash = '#study?module=practice';
+  const studyPractice = run('studyPage()');
+  assert.match(studyPractice, /href="#study">← 返回学习手记/);
+  assert.match(studyPractice, /data-source="luogu"/);
+  assert.doesNotMatch(studyPractice, /section-entries-study|id="site-search"|id="study-learning"|id="reading-plan"/);
+  context.location.hash = '#study?module=reading';
+  const studyReading = run('studyPage()');
+  assert.match(studyReading, /href="#study">← 返回学习手记/);
+  assert.match(studyReading, /id="reading-plan"|id="reading-library"/);
+  assert.doesNotMatch(studyReading, /section-entries-study|id="site-search"|id="study-learning"|data-source="luogu"/);
+  context.location.hash = '#study';
   assert.match(run("searchResults('学习独有词')"), /找到 1 条/);
   assert.match(run("searchResults('工作独有词')"), /找到 0 条/);
   context.location.hash = '#work';
+  const workOverview = run('workPage()');
+  assert.match(workOverview, /class="section-entries section-entries-work section-entries-work-windows"/);
+  assert.match(workOverview, /href="#work\?module=projects"[^>]*>[\s\S]*?<span class="section-entry-heading"><strong class="section-entry-title">项目记录<\/strong><span class="section-entry-arrow" aria-hidden="true">↗<\/span><\/span><span class="section-entry-detail">0 项进行中 · 0 项已完成<\/span>/);
+  assert.match(workOverview, /href="#work\?module=records"[^>]*>[\s\S]*?<span class="section-entry-heading"><strong class="section-entry-title">工作记录<\/strong><span class="section-entry-arrow" aria-hidden="true">↗<\/span><\/span><span class="section-entry-detail">2 篇工作记录 · GitHub 提交<\/span>/);
+  assert.match(workOverview, /href="#work\?module=updates"[^>]*>[\s\S]*?更新日志/);
+  assert.match(workOverview, /id="site-search"/);
+  assert.doesNotMatch(workOverview, /module=search|section-entry-meta|01 \/|class="growth-page-nav"|data-source="github"|class="work-projects"|data-source="luogu"|id="reading-plan"|id="study-learning"/);
+  context.location.hash = '#work?module=projects';
+  const workProjects = run('workPage()');
+  assert.match(workProjects, /href="#work">← 返回工作记录/);
+  assert.match(workProjects, /class="work-projects"/);
+  assert.doesNotMatch(workProjects, /section-entries-work|id="site-search"|data-source="github"/);
+  context.location.hash = '#work?module=records';
   const work = run('workPage()');
-  assert.match(work, /data-source="github"/); assert.match(work, /class="work-projects"/);
-  assert.doesNotMatch(work, /data-source="luogu"|id="reading-plan"|id="study-learning"/);
+  assert.match(work, /href="#work">← 返回工作记录/);
+  assert.match(work, /data-source="github"/);
+  assert.doesNotMatch(work, /section-entries-work|id="site-search"|class="work-projects"|data-source="luogu"|id="reading-plan"|id="study-learning"/);
   assert.match(run("searchResults('工作独有词')"), /找到 1 条/);
   assert.match(run("searchResults('学习独有词')"), /找到 0 条/);
   run(`state.activity={luogu:{solved:[{pid:'P1914',title:'凯撒密码',date:'2026-10-19'}]},leetcode:{solved:[{pid:'two-sum',title:'两数之和',date:'2026-10-19'}]},github:{daily:[{date:'2026-10-19',total:2,public:0,private:2}]}}`);
@@ -38,14 +73,60 @@ test('learning and work pages isolate activities, archives, reading and project 
   assert.match(run("searchResults('两数之和')"), /#study\?item=leetcode-two-sum/);
   assert.match(work, /data-section="work"/);
 });
-test('legacy work hashes, direct paths and post links resolve to their proper independent page', async () => {
+test('legacy work hashes, direct paths, deep links and module overview links resolve cleanly', async () => {
   const { run, context } = await setup();
   for (const hash of ['#study?item=study-work', '#study?item=post-job', '#study?item=post-legacy']) { context.location.hash = hash; assert.equal(run('route()'), 'work'); }
   context.location.hash = '#work?item=post-learn'; assert.equal(run('route()'), 'study');
   context.location.hash = ''; context.location.pathname = '/work'; assert.equal(run('route()'), 'work');
   context.location.pathname = '/study'; assert.equal(run('route()'), 'study');
   assert.equal(run("postPage(state.posts.find(p=>p.id==='job'))"), 'work');
-  assert.equal(run("fanPages.find(p=>p.id==='work').title"), '工作');
+  assert.equal(run("fanPages.find(p=>p.id==='work').title"), '工作记录');
+  context.location.hash = '#work?item=project-one';
+  assert.match(run('workPage()'), /class="work-projects"/);
+  assert.match(run('workPage()'), /href="#work">← 返回工作记录/);
+  for (const hash of ['#work?item=commit-2026-10-19', '#work?item=study-work', '#study?item=study-work']) {
+    context.location.hash = hash;
+    assert.match(run('workPage()'), /data-source="github"/);
+    assert.match(run('workPage()'), /href="#work">← 返回工作记录/);
+  }
+  for (const [hash, pattern] of [
+    ['#study?item=study-learning', /id="study-learning"/],
+    ['#study?item=solved-P1914', /data-source="luogu"/],
+    ['#study?item=leetcode-two-sum', /data-source="luogu"/],
+    ['#study?item=reading-plan', /id="reading-plan"/],
+    ['#study?item=read-b1', /id="reading-library"/]
+  ]) {
+    context.location.hash = hash;
+    const html = run('studyPage()');
+    assert.match(html, pattern);
+    assert.match(html, /href="#study">← 返回学习手记/);
+  }
+  context.location.hash = '#life';
+  const lifeOverview = run("postsPage('life')");
+  assert.match(lifeOverview, /class="life-pond-stage"/);
+  assert.match(lifeOverview, /href="#life\?module=archive"[^>]*>[\s\S]*?<span class="section-entry-heading"><strong class="section-entry-title">日记归档<\/strong><span class="section-entry-arrow" aria-hidden="true">↗<\/span><\/span><span class="section-entry-detail">0 篇日记<\/span>/);
+  assert.match(lifeOverview, /href="#moods"/);
+  assert.match(lifeOverview, /id="site-search"/);
+  assert.doesNotMatch(lifeOverview, /section-entry-meta|01 \/|id="life-archive"/);
+  context.location.hash = '#life?module=archive';
+  const lifeArchive = run("postsPage('life')");
+  assert.match(lifeArchive, /id="life-archive"/);
+  assert.match(lifeArchive, /href="#life">← 返回生活日记/);
+  assert.doesNotMatch(lifeArchive, /life-pond-stage|id="site-search"/);
+  context.location.hash = '#life?module=search';
+  const lifeSearchFallback = run("postsPage('life')");
+  assert.match(lifeSearchFallback, /class="life-pond-stage"/);
+  assert.match(lifeSearchFallback, /id="site-search"/);
+  context.location.hash = '#work?module=search';
+  const workSearchFallback = run('workPage()');
+  assert.match(workSearchFallback, /section-entries-work-windows/);
+  assert.match(workSearchFallback, /id="site-search"/);
+  context.location.hash = '#study?module=search';
+  const studySearchFallback = run('studyPage()');
+  assert.match(studySearchFallback, /section-entries-study-planes/);
+  assert.match(studySearchFallback, /id="site-search"/);
+  context.location.hash = '#moods';
+  assert.match(run('moodsPage()'), /href="#life">← 返回生活日记/);
 });
 test('project lists group by status, escape titles, expose admin actions only after login and appear in work search', async () => {
   const { run, node } = await setup();
@@ -110,31 +191,47 @@ test('article direct paths, home entry, fan navigation and editor expose the cor
   assert.match(run('home()'), /class="chapter-link chapter-articles" href="#articles"/);
   assert.equal(run("fanPages.filter(p=>p.id==='articles').length"), 1);
   const home = run('home()');
+  const chapterOrder = [...home.matchAll(/class="chapter-link chapter-([a-z]+)"/g)].map(match => match[1]);
+  assert.deepEqual(chapterOrder, ['about', 'work', 'life', 'study', 'articles', 'talk']);
+  assert.ok(home.indexOf('class="friends-invitation"') > home.lastIndexOf('class="chapter-link chapter-talk"'));
   assert.equal((home.match(/class="chapter-book"/g)||[]).length, 3);
   assert.match(home, /PERSONAL ESSAYS[\s\S]*?个人文章[\s\S]*?1 篇文章/);
   assert.doesNotMatch(home, /class="article-directory-link"/);
+  assert.deepEqual(Array.from(run('fanPages.map(p=>p.id)')), ['home', 'about', 'work', 'life', 'study', 'articles', 'talk', 'friends']);
   assert.equal(run("fanPages.at(-1).id"), 'friends');
   assert.equal(run('fanPages.length'), 8);
   run("state.admin=true; window.BlogWriter={open(options){ globalThis.openedWriter=options; }};postModal('article')");
   assert.equal(run('openedWriter.type'), 'article');
   assert.doesNotMatch(node.innerHTML, /id="post-section"/);
+  const adminHtml = await fs.readFile(new URL('../public/admin.html', import.meta.url), 'utf8');
+  const adminNav = adminHtml.match(/<nav class="admin-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] || '';
+  assert.deepEqual([...adminNav.matchAll(/href="#([a-z]+)"/g)].map(match => match[1]), ['about', 'work', 'life', 'moods', 'study', 'articles', 'talk', 'friends']);
 });
 
-test('work footer opens a separate newest-first changelog without mixing updates into work records', async () => {
+test('work updates module shows newest-first changelog without mixing updates into work records', async () => {
   const { run, node, context } = await setup();
   run(`state.posts.push({id:'old-update',type:'update',title:'历史功能',content:'原来的内容',tag:'功能',createdAt:'2026-10-18T17:05:00Z'},{id:'new-update',type:'update',title:'修复<script>',content:'正文 <img src=x>\\n保留换行',tag:'debug',createdAt:'2026-10-22T02:00:00Z'});openModal=html=>{modalContent.innerHTML=html};`);
-  const work = run('workPage()');
-  assert.match(work, /class="work-updates-footer"><button[^>]*data-action="show-updates"[^>]*>更新日志<\/button><hr><\/footer><\/div>$/);
-  assert.doesNotMatch(work, /历史功能|修复&lt;script&gt;/);
-  assert.match(work, /工作独有词|日期归档/);
-  assert.equal(run("postPage(state.posts.find(p=>p.id==='new-update'))"), 'work');
-  assert.match(run("searchResults('历史功能')"), /更新日志|#work\?item=post-old-update/);
-  run('blogUpdatesModal()');
+  const overview = run('workPage()');
+  assert.match(overview, /href="#work\?module=updates"[^>]*>[\s\S]*?更新日志[\s\S]*?2 条更新/);
+  assert.doesNotMatch(overview, /历史功能|修复&lt;script&gt;|work-updates-footer/);
+  context.location.hash = '#work?module=records';
+  assert.match(run('workPage()'), /工作独有词|日期归档/);
+  assert.doesNotMatch(run('workPage()'), /历史功能/);
+  context.location.hash = '#work?module=updates';
+  const updatesView = run('workPage()');
+  assert.ok(updatesView.indexOf('post-new-update') < updatesView.indexOf('post-old-update'));
+  assert.match(updatesView, /修复&lt;script&gt;|正文 &lt;img src=x&gt;/);
+  assert.doesNotMatch(updatesView, /<script>|<img src=x>|data-action="edit-post"|data-action="new-post"/);
+  run('state.admin=true');
+  assert.match(run('workPage()'), /data-type="update"|data-action="edit-post"|data-action="delete-post"/);
+  run('state.admin=false;blogUpdatesModal()');
   assert.ok(node.innerHTML.indexOf('post-new-update') < node.innerHTML.indexOf('post-old-update'));
   assert.match(node.innerHTML, /修复&lt;script&gt;|正文 &lt;img src=x&gt;/);
   assert.doesNotMatch(node.innerHTML, /<script>|<img src=x>|data-action="edit-post"|data-action="new-post"/);
   run('state.admin=true;blogUpdatesModal()');
   assert.match(node.innerHTML, /data-type="update"|data-action="edit-post"|data-action="delete-post"/);
+  assert.equal(run("postPage(state.posts.find(p=>p.id==='new-update'))"), 'work');
+  assert.match(run("searchResults('历史功能')"), /更新日志|#work\?item=post-old-update/);
   run("window.BlogWriter={open(options){globalThis.openedWriter=options;}};postModal('update',state.posts.find(p=>p.id==='old-update'))");
   assert.equal(run('openedWriter.type'), 'update'); assert.equal(run('openedWriter.post.id'), 'old-update');
   context.location.hash='#study?item=post-old-update';assert.equal(run('route()'),'work');
@@ -145,13 +242,15 @@ test('record dates drive life and study archives, search and day editing without
   const {run, context, node} = await setup();
   run(`state.posts=[
     {id:'old',type:'study',section:'learning',title:'补写学习',content:'日期内容',date:'2024-02-29',createdAt:'2026-11-23T00:00:00Z'},
+    {id:'plan-day',type:'study',section:'learning',planId:'p-day',title:'阶段同日',content:'阶段内',date:'2024-02-29',createdAt:'2026-11-23T00:30:00Z'},
     {id:'job-day',type:'study',section:'work',title:'同日工作',content:'工作内容',date:'2024-02-29',createdAt:'2026-11-23T01:00:00Z'},
     {id:'diary',type:'life',title:'补写日记',content:'日记内容',date:'2024-02-29',createdAt:'2026-11-23T02:00:00Z'}
   ];`);
   assert.equal(run("postDay(state.posts[0])"),'2024-02-29');
   assert.match(run("studyCalendarView('learning',archivedStudyPosts('learning'))"), /data-study-day="2024-02-29"/);
+  assert.doesNotMatch(run("studyCalendarView('learning',archivedStudyPosts('learning'))"), /阶段同日/);
   assert.match(run('lifeArchiveView()'), /datetime="2024-02-29"/);
-  context.location.hash='#study';
+  context.location.hash='#study?module=notes';
   assert.match(run("searchResults('2024年2月29日')"), /补写学习/);
   assert.match(run("searchResults('2024-02-29')"), /补写学习/);
   assert.doesNotMatch(run("writingActions('study','写一篇','learning')"), /data-date=/);
@@ -159,7 +258,7 @@ test('record dates drive life and study archives, search and day editing without
   node.innerHTML='unchanged'; run("dayEditor('study','learning','2024-02-29')");
   assert.equal(node.innerHTML,'unchanged');
   run("state.admin=true; dayEditor('study','learning','2024-02-29')");
-  assert.match(node.innerHTML,/补写学习/); assert.doesNotMatch(node.innerHTML,/同日工作|补写日记/);
+  assert.match(node.innerHTML,/补写学习/); assert.doesNotMatch(node.innerHTML,/同日工作|补写日记|阶段同日/);
   assert.match(node.innerHTML,/data-date="2024-02-29"/);
   assert.match(run('studyPage()'),/按日期编辑/);
   run("state.posts[0].date='2024-03-01'");
@@ -209,4 +308,61 @@ test('the date editor navigates months without changing the selection, then sele
   assert.match(node.innerHTML,/data-day-month="" aria-label="上个月" disabled/);
   run("dayEditor('study','learning','9999-12-31')");
   assert.match(node.innerHTML,/data-day-month="" aria-label="下个月" disabled/);
+});
+
+test('about page renders project entry above education even when education is empty, and study dual flows isolate updates', async () => {
+  const { run, context } = await setup();
+  run(`
+    state.projects = [{id:'p1',title:'手帐重构',status:'active',description:'desc'},{id:'p2',title:'旧工具',status:'completed',description:''}];
+    state.profile = { ...previewData.profile, education: '', educationBachelor: '某大学' };
+  `);
+  const withEdu = run('about()');
+  assert.match(withEdu, /<a class="about-project-entry" href="#work\?module=projects">[\s\S]*?项目记录[\s\S]*?1 项进行中 · 1 项已完成/);
+  assert.ok(withEdu.indexOf('about-project-entry') < withEdu.indexOf('profile-education'));
+  run("state.profile = { ...previewData.profile, education: '', educationBachelor: '' };");
+  const withoutEdu = run('about()');
+  assert.match(withoutEdu, /<a class="about-project-entry" href="#work\?module=projects">/);
+  assert.doesNotMatch(withoutEdu, /profile-education/);
+
+  run(`
+    state.studyPlans = [
+      {id:'plan-b',title:'第二阶段：系统实践',goal:'构建接口',status:'planned',order:2},
+      {id:'plan-a',title:'第一阶段：网络基础',goal:'读完计网',status:'active',order:1}
+    ];
+    state.posts = [
+      {id:'casual-today',type:'study',title:'今日随手记',content:'今天学的',createdAt:new Date().toISOString()},
+      {id:'casual-legacy',type:'study',title:'老随手记录',content:'没有 section 和 planId',createdAt:'2026-10-01T00:00:00Z'},
+      {id:'plan-a-u1',type:'study',section:'learning',planId:'plan-a',title:'阶段一更新A',content:'TCP 状态机',createdAt:'2026-12-01T00:00:00Z'},
+      {id:'plan-b-u1',type:'study',section:'learning',planId:'plan-b',title:'阶段二更新B',content:'SQL 索引',createdAt:'2026-12-02T00:00:00Z'},
+      {id:'work-p',type:'study',section:'work',title:'日常工作条',content:'发布记录',createdAt:'2026-12-03T00:00:00Z'}
+    ];
+  `);
+  context.location.hash = '#study?module=notes';
+  const notesHtml = run('studyPage()');
+  assert.match(notesHtml, /今日随手记/);
+  assert.match(notesHtml, /LEARNING \/ 02/);
+  assert.match(notesHtml, /data-study-day="2026-10-01"/);
+  assert.doesNotMatch(notesHtml, /阶段一更新A|阶段二更新B|日常工作条/);
+
+  context.location.hash = '#study?module=plans';
+  const plansHtml = run('studyPage()');
+  assert.ok(plansHtml.indexOf('第一阶段：网络基础') < plansHtml.indexOf('第二阶段：系统实践'));
+  assert.doesNotMatch(plansHtml, /data-action="new-study-plan"/);
+
+  context.location.hash = '#study?item=plan-plan-a';
+  const detailHtml = run('studyPage()');
+  assert.match(detailHtml, /第一阶段：网络基础/);
+  assert.match(detailHtml, /阶段一更新A/);
+  assert.doesNotMatch(detailHtml, /阶段二更新B|老随手记录|日常工作条|data-action="new-post"/);
+
+  run('state.admin = true');
+  assert.match(run('studyPage()'), /data-action="new-post"[^>]*data-plan-id="plan-a"/);
+  assert.match(run('studyPage()'), /data-action="edit-study-plan"[^>]*data-id="plan-a"/);
+  assert.match(run('studyPage()'), /data-action="delete-study-plan"[^>]*data-id="plan-a"/);
+
+  context.location.hash = '#study';
+  assert.match(run("searchResults('第一阶段')"), /href="#study\?item=plan-plan-a"[^>]*><span>阶段学习计划<\/span>/);
+  assert.match(run("searchResults('TCP')"), /href="#study\?item=post-plan-a-u1"[^>]*><span>阶段更新 · 第一阶段：网络基础<\/span>/);
+  assert.match(run("searchResults('今日随手')"), /href="#study\?item=post-casual-today"[^>]*><span>学习手记<\/span>/);
+  assert.match(run("searchResults('日常工作')"), /找到 0 条/);
 });

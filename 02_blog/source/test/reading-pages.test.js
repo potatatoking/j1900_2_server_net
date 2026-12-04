@@ -11,10 +11,12 @@ async function setup() {
     vm.runInContext(source.replace(/\nload\(\);\s*$/, ''), context);
   }
   const run = value => vm.runInContext(value, context);
-  run(`Object.assign(state, previewData); state.posts = [
+  run(`Object.assign(state, previewData); state.studyPlans = [{id:'plan-1',title:'网络阶段',goal:'练习',status:'active',order:1}]; state.posts = [
     {id:'life',type:'life',title:'日记',content:'摘要'.repeat(90)+'正文结尾',images:['/assets/uploads/photo.jpg'],createdAt:'2026-11-30T00:00:00Z'},
     {id:'study',type:'study',section:'learning',title:'学习',content:'学习正文',createdAt:'2026-11-30T00:00:00Z'},
+    {id:'plan-update',type:'study',section:'learning',planId:'plan-1',title:'阶段更新',content:'阶段更新正文',createdAt:'2026-11-30T01:00:00Z'},
     {id:'work',type:'study',section:'work',title:'工作',content:'工作正文',createdAt:'2026-11-30T00:00:00Z'},
+    {id:'update',type:'update',title:'更新',content:'更新正文',createdAt:'2026-11-30T00:00:00Z'},
     {id:'article',type:'article',title:'随笔',content:'随笔正文',createdAt:'2026-11-30T00:00:00Z'}
   ];`);
   return { run, context };
@@ -26,12 +28,20 @@ test('summary cards omit full bodies and images while existing links select one 
   assert.match(life, /#life\?item=post-life/);
   assert.doesNotMatch(life, /正文结尾|photo\.jpg|document-body/);
   assert.doesNotMatch(run('studyPostCard(state.posts[1],0)'), /post-images|document-body/);
-  for (const [page, id] of [['life','life'], ['study','study'], ['work','work'], ['articles','article']]) {
+  for (const [page, id, backHash, overviewHash] of [
+    ['life', 'life', '#life?module=archive', '#life'],
+    ['study', 'study', '#study?module=notes', '#study'],
+    ['study', 'plan-update', '#study?module=plans&plan=plan-1', '#study'],
+    ['work', 'work', '#work?module=records', '#work'],
+    ['work', 'update', '#work?module=updates', '#work'],
+    ['articles', 'article', '#articles', '']
+  ]) {
     context.location.hash = `#${page}?item=post-${id}`;
     assert.equal(run('readingPost().id'), id);
     const html = run('postReadingPage(readingPost())');
     assert.match(html, /class="post-reading|class="container page post-reading/);
-    assert.match(html, new RegExp(`href="#${page}"`));
+    assert.ok(html.includes(`href="${backHash}"`), `${page}/${id} back link should point to ${backHash}`);
+    if (overviewHash) assert.ok(html.includes(`href="${overviewHash}"`), `${page}/${id} overview link should point to ${overviewHash}`);
     assert.match(html, /<h1>/);
     assert.doesNotMatch(html, /data-action="edit-post"/);
   }

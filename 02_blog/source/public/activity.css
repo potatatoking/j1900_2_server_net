@@ -31,7 +31,7 @@
 }
 .activity-practice-heading button:hover { background: #e8d7e2; }
 .activity-practice-heading button:focus-visible { outline: 2px solid #70415f; outline-offset: 3px; }
-.activity-practice-stage { position: relative; }
+.activity-practice-stage { position: relative; min-height: 128px; }
 .activity-practice-stage > .activity-panel { margin: 0; padding: 0; border: 0; background: transparent; }
 .activity-practice-stage .activity-title { align-items: center; }
 .activity-wave {
@@ -43,16 +43,16 @@
 }
 .activity-wave-band {
   position: absolute;
-  inset: 0 -42%;
+  inset: -10% -42% -20%;
   transform: translateX(-100%);
-  background: linear-gradient(108deg, #f9eee9 6%, #e4cadc 20%, #f2e5eb 43%, #f4e6e8 62%, #d7b2cc 83%, #fbf1ea 96%);
-  clip-path: polygon(
-    5% 0, 91% 0, 96% 5%, 99% 12%, 97% 20%, 91% 27%, 84% 33%, 80% 40%,
-    81% 47%, 86% 54%, 93% 61%, 98% 69%, 99% 77%, 95% 85%, 88% 93%, 84% 100%,
-    15% 100%, 9% 94%, 3% 87%, 1% 79%, 4% 72%, 11% 65%, 18% 58%, 21% 50%,
-    20% 44%, 15% 37%, 8% 29%, 3% 21%, 2% 13%, 3% 6%
-  );
 }
+.activity-wave-band svg { display: block; width: 100%; height: 100%; }
+.activity-wave-band.is-reversed svg { transform: scaleX(-1); }
+.surf-deep { fill: #387d9c; }
+.surf-face { fill: #72b9c6; }
+.surf-foam { fill: #f4fcfb; }
+.surf-trails { fill: none; stroke: #cbf2ed; stroke-width: 6; stroke-linecap: round; opacity: .72; }
+.surf-spray { fill: #f4fcfb; }
 @media (max-width:600px) {
   .activity-practice-heading h3 { font-size: 24px; }
 }

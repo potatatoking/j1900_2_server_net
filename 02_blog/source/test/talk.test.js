@@ -61,14 +61,14 @@ test('conversation keeps drafts per topic and submits to the selected topic', as
 
 test('each inner page places its single search below the primary content', async () => {
   const { run, context } = await setup();
-  for (const [page, expression, content] of [
-    ['talk', 'talk()', 'talk-bubbles'], ['life', "postsPage('life')", 'life-archive'],
-    ['study', 'studyPage()', 'reading-library'], ['work', 'workPage()', 'study-work'], ['about', 'about()', 'saber-scene']
+  for (const [hash, expression, content] of [
+    ['#talk', 'talk()', 'talk-bubbles'], ['#life', "postsPage('life')", 'section-entries-life'],
+    ['#study', 'studyPage()', 'section-entries-study'], ['#work', 'workPage()', 'section-entries-work'], ['#about', 'about()', 'saber-scene']
   ]) {
-    context.location.hash = `#${page}`;
+    context.location.hash = hash;
     const html = run(expression);
     assert.equal((html.match(/id="site-search"/g) || []).length, 1);
-    assert.ok(html.indexOf('page-bottom-search') > html.lastIndexOf(content), page);
+    assert.ok(html.lastIndexOf(content) >= 0 && html.indexOf('page-bottom-search') > html.lastIndexOf(content), hash);
   }
 });
 

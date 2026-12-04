@@ -6,10 +6,11 @@ const source = (await fs.readFile(new URL('../public/app.js', import.meta.url), 
 function harness(reduced = false) {
   const handlers = {}, frames = new Map(), timers = new Map(), commits = [], captures = [];
   let next = 1;
-  const knob = { style: {}, setAttribute() {} };
-  const panel = { classList: {add(){},remove(){}}, getBoundingClientRect: () => ({top:0,right:300}), setPointerCapture(id){captures.push(id)}, querySelectorAll: () => [], querySelector: () => knob };
+  const knob = { style: {}, setAttribute() {}, focus() {} };
+  const panel = { hidden: true, classList: {add(){},remove(){},toggle(){}}, getBoundingClientRect: () => ({top:0,right:300}), setPointerCapture(id){captures.push(id)}, querySelectorAll: () => [], querySelector: () => knob, focus() {} };
   const preview = {hidden:true,innerHTML:''};
-  const root = {addEventListener(type,fn){(handlers[type]??=[]).push(fn)}};
+  const toggle = { setAttribute() {}, focus() {} };
+  const root = {classList:{add(){},remove(){}},addEventListener(type,fn){(handlers[type]??=[]).push(fn)},querySelector:s=>s==='#fan-panel'?panel:s==='#fan-toggle'?toggle:fallback};
   const fallback = {addEventListener(){}};
   const context = vm.createContext({
     document:{querySelector:s=>s==='#fan-navigation'?root:s==='#fan-panel'?panel:s==='#fan-panel .fan-knob'?knob:s==='#fan-preview'?preview:fallback,addEventListener(){},body:{classList:{add(){},remove(){}}}},
@@ -36,49 +37,87 @@ test('fan drag previews the nearest existing page and keeps the charm on its pag
 });
 test('releasing a moved fan enters the selected page immediately; taps and cancelled drags do not',()=>{
   const h=harness();h.dispatch('pointerdown',39.375);h.dispatch('pointermove',49);h.dispatch('pointerup',49);
-  assert.deepEqual(h.commits,['articles']);
+  assert.deepEqual(h.commits,['study']);
   const tap=harness();tap.dispatch('pointerdown',39.375);tap.dispatch('pointermove',39.475);tap.dispatch('pointerup',39.475);assert.deepEqual(tap.commits,[]);
   const cancelled=harness();cancelled.dispatch('pointerdown',39.375);cancelled.dispatch('pointermove',60);cancelled.dispatch('pointercancel',60);cancelled.dispatch('pointerup',60);assert.deepEqual(cancelled.commits,[]);
 });
-test('restored fan retains all eight pages, keyboard endpoints and reduced-motion navigation',()=>{
-  const h=harness(true);assert.equal(h.run('fanPages.length'),8);
+test('restored fan retains all eight pages in unified order, keyboard endpoints and reduced-motion navigation',()=>{
+  const h=harness(true);
+  assert.deepEqual(Array.from(h.run('fanPages.map(page=>page.id)')),['home','about','work','life','study','articles','talk','friends']);
   h.dispatch('keydown',39.375,{key:'Home'});assert.equal(h.run('fanSelection'),0);
+  h.dispatch('keydown',39.375,{key:'Enter'});assert.deepEqual(h.commits,['home']);
+  h.dispatch('keydown',39.375,{key:'ArrowRight'});assert.equal(h.run('fanSelection'),1);
+  h.dispatch('keydown',39.375,{key:'Enter'});assert.deepEqual(h.commits,['home','about']);
   h.dispatch('keydown',39.375,{key:'End'});assert.equal(h.run('fanSelection'),7);
-  h.dispatch('keydown',39.375,{key:'Enter'});assert.deepEqual(h.commits,['friends']);
+  h.dispatch('keydown',39.375,{key:'Enter'});assert.deepEqual(h.commits,['home','about','friends']);
 });
 
 test('fast releases use their final position even without an intervening move',()=>{
   const h=harness();h.dispatch('pointerdown',39.375);
   assert.deepEqual(h.captures,[1]);
   h.dispatch('pointerup',61.875);
-  assert.deepEqual(h.commits,['about']);
+  assert.deepEqual(h.commits,['articles']);
+  const firstTwo=harness();firstTwo.dispatch('pointerdown',39.375);firstTwo.dispatch('pointerup',5.625);firstTwo.dispatch('pointerdown',39.375);firstTwo.dispatch('pointerup',16.875);
+  assert.deepEqual(firstTwo.commits,['home','about']);
   const lastMove=harness();lastMove.dispatch('pointerdown',39.375);lastMove.dispatch('pointermove',50.625);lastMove.dispatch('pointerup',73.125);
   assert.deepEqual(lastMove.commits,['talk']);
+});
+
+test('module views switch the fan to sibling branches with shared drag/keyboard order and global toggle',()=>{
+  const h=harness(true);
+  h.run(`
+    location.hash = '#study?module=plans&plan=p1';
+    state.studyPlans = [{id:'p1',title:'阶段一',status:'active',order:1}];
+    state.posts = [
+      {id:'casual-1',type:'study',section:'learning',title:'随手',content:'c',createdAt:'2026-12-01T00:00:00Z'},
+      {id:'plan-post-1',type:'study',section:'learning',planId:'p1',title:'阶段更新',content:'u',createdAt:'2026-12-01T00:00:00Z'}
+    ];
+    navigateFanSelection = () => { const s = activeFanState(); commits.push(s.items[fanSelection].href || s.items[fanSelection].id); };
+  `);
+  assert.deepEqual(Array.from(h.run("activeFanState().items.map(i=>i.id)")),['study-home','study-notes','study-plans','study-practice','study-reading']);
+  assert.equal(h.run('activeFanState().currentIndex'),2);
+  h.dispatch('keydown',45,{key:'Home'});
+  assert.equal(h.run('fanSelection'),0);
+  h.dispatch('keydown',45,{key:'Enter'});
+  assert.deepEqual(h.commits,['#study']);
+  h.run("location.hash='#moods?year=2026'; fanScopeOverride='';");
+  assert.deepEqual(Array.from(h.run("activeFanState().items.map(i=>i.id)")),['life-home','life-archive','life-moods']);
+  assert.equal(h.run('activeFanState().currentIndex'),2);
+  h.run("location.hash='#life?item=post-d1'; state.posts.push({id:'d1',type:'life',title:'日记',content:'c',createdAt:'2026-12-01T00:00:00Z'});");
+  assert.deepEqual(Array.from(h.run("activeFanState().items.map(i=>i.id)")),['life-home','life-archive','life-moods']);
+  assert.equal(h.run('activeFanState().currentIndex'),1);
+  // Toggling to global navigation exposes all 8 top-level routes from the same helper.
+  const scopeBtn = { closest: s => s === '[data-fan-scope]' ? { dataset: { fanScope: 'global' } } : null };
+  h.dispatch('click', 45, { target: scopeBtn });
+  assert.deepEqual(Array.from(h.run("activeFanState().items.map(i=>i.id)")),['home','about','work','life','study','articles','talk','friends']);
+  h.dispatch('keydown', 45, { key: 'End' });
+  h.dispatch('keydown', 45, { key: 'Enter' });
+  assert.deepEqual(h.commits, ['#study', '#friends']);
 });
 test('secondary touches cannot steal or cancel an active drag',()=>{
   const h=harness();h.dispatch('pointerdown',39.375);
   h.dispatch('pointerdown',16.875,{pointerId:2,isPrimary:false});
   h.dispatch('pointercancel',16.875,{pointerId:2});
   h.dispatch('pointerup',61.875);
-  assert.deepEqual(h.commits,['about']);
+  assert.deepEqual(h.commits,['articles']);
   assert.deepEqual(h.captures,[1]);
 });
 test('lost capture clears a gesture and the next drag still works',()=>{
   const h=harness();h.dispatch('pointerdown',39.375);h.dispatch('pointermove',50.625);h.dispatch('lostpointercapture',50.625);h.dispatch('pointerup',61.875);
   assert.deepEqual(h.commits,[]);
   h.dispatch('pointerdown',39.375);h.dispatch('pointerup',61.875);
-  assert.deepEqual(h.commits,['about']);
+  assert.deepEqual(h.commits,['articles']);
 });
 
 test('drag clicks cannot override a selection and a fresh toggle tap still opens the fan',()=>{
   const h=harness();h.dispatch('pointerdown',39.375);h.dispatch('pointerup',61.875);
   h.dispatch('click',39.375,{detail:1,target:{closest:s=>s==='[data-fan-page]'?{dataset:{fanPage:'work'}}:null}});
-  assert.deepEqual(h.commits,['about']);
+  assert.deepEqual(h.commits,['articles']);
   const fresh=harness();fresh.dispatch('pointerdown',39.375);fresh.dispatch('pointerup',61.875);
   fresh.run('openFanNavigation=()=>commits.push("opened");fanOpen=false');
   const toggle={closest:s=>s==='#fan-toggle'?{}:null};
   fresh.dispatch('pointerdown',0.0,{target:toggle});fresh.dispatch('click',0.0,{target:toggle,detail:1});
-  assert.deepEqual(fresh.commits,['about','opened']);
+  assert.deepEqual(fresh.commits,['articles','opened']);
 });
 
 // Both direct release and keyboard End must reach the new final leaf.

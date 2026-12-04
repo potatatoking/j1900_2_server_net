@@ -95,10 +95,11 @@ db.documents ??= [];
 db.moods ??= [];
 db.friends ??= [];
 db.projects ??= [];
+db.studyPlans ??= [];
 db.readingHistory ??= [];
 db.readingPlan ??= { book: '', author: '', goal: '', progress: 0, note: '' };
 db.profile.hobbyDetails ??= String(db.profile.interests || '').split(/[/／、，,|]+/).map(name => name.trim()).filter(Boolean).slice(0, 12).map(name => ({ name, detail: '' }));
-for (const key of ['phone', 'qq', 'wechat', 'github', 'githubUrl', 'educationPrimary', 'educationMiddle', 'educationHigh', 'educationBachelor', 'educationMaster', 'educationDoctor', 'educationPostdoc']) db.profile[key] ??= '';
+for (const key of ['phone', 'qq', 'wechat', 'github', 'githubUrl', 'x', 'telegram', 'educationPrimary', 'educationMiddle', 'educationHigh', 'educationBachelor', 'educationMaster', 'educationDoctor', 'educationPostdoc']) db.profile[key] ??= '';
 db.profile.contactNote ??= '';
 if (!db.profile.contactNote && /^备注来意/.test(String(db.profile.education || '').trim())) {
   db.profile.contactNote = db.profile.education;
@@ -225,6 +226,15 @@ function recordDate(value) {
   return {date:value};
 }
 
+function resolveStudyPlanId(value, type, section, previousPlanId = '') {
+  const raw = value === undefined ? (type === 'study' && section === 'learning' ? previousPlanId : '') : value;
+  if (raw === undefined || raw === null || raw === '') return '';
+  if (typeof raw !== 'string') throw new Error('所属学习阶段无效');
+  if (type !== 'study' || section !== 'learning') throw new Error('只有学习手记更新才能关联学习阶段');
+  if (!db.studyPlans.some(plan => plan.id === raw)) throw new Error('所属学习阶段不存在或已被删除');
+  return raw;
+}
+
 // Store structured document nodes, never executable HTML from an editor.
 async function writingFields(input, previous = {}) {
   const type = ['study', 'life', 'article', 'update'].includes(input.type) ? input.type : null;
@@ -262,12 +272,15 @@ async function writingFields(input, previous = {}) {
   function plain(nodes) { return nodes.map(n => n.type === 'text' ? n.text : n.type === 'img' ? '' : n.type === 'br' ? '\n' : plain(n.children || []) + (['p','h2','h3','li','blockquote'].includes(n.type) ? '\n' : '')).join(''); }
   const attachments = input.attachments ?? previous.attachments ?? [];
   if (!Array.isArray(attachments) || attachments.length > 10 || attachments.some(id => typeof id !== 'string' || !db.documents.some(d => d.id === id))) throw new Error('附件无效，最多添加 10 个文档');
+  const section = type === 'study' ? (input.section === 'work' ? 'work' : 'learning') : undefined;
+  const planId = resolveStudyPlanId(input.planId, type, section, previous.planId);
   return { type, ...recordDate(input.date === undefined ? previous.date : input.date), title: field('title', 100), tag: field('tag', 30),
     content: document ? plain(document).trim() : field('content', 100000),
     ...(document ? { document } : {}),
     images: await postImages(input.images ?? previous.images),
     attachments: [...new Set(attachments)], sourceUrl: friendUrl(input.sourceUrl || '', true),
-    ...(type === 'study' ? { section: input.section === 'work' ? 'work' : 'learning' } : {}) };
+    ...(section ? { section } : {}),
+    ...(planId ? { planId } : {}) };
 }
 function canPublish(value) {
   return value.title && (value.content || value.sourceUrl || value.attachments.length || value.images.length || JSON.stringify(value.document || []).includes('"img"'));
@@ -283,7 +296,9 @@ async function commentFields(input) {
 }
 function draftScope(draft) {
   if (draft.type !== 'study') return draft.type;
-  if (['learning', 'work'].includes(draft.section)) return draft.section;
+  if (draft.section === 'work') return 'work';
+  if (draft.section === 'learning') return draft.planId ? 'study-plan' : 'learning';
+  if (draft.planId) return 'study-plan';
   return /工作|职场|实习|会议/.test(draft.tag || '') ? 'work' : 'learning';
 }
 async function writingApi(req, res, url) {
@@ -325,11 +340,15 @@ async function writingApi(req, res, url) {
   if (!route.startsWith('/api/drafts')) return false;
   if (!requireAdmin(req, res)) return true;
   const scope = url.searchParams.get('scope');
-  if (scope !== null && !['life', 'learning', 'work', 'article', 'update'].includes(scope)) {
+  const planFilter = url.searchParams.get('planId');
+  if (scope !== null && !['life', 'learning', 'work', 'article', 'update', 'study-plan'].includes(scope)) {
     json(res,400,{error:'草稿栏目无效'}); return true;
   }
+  if (planFilter !== null && scope !== null && scope !== 'study-plan') {
+    json(res,400,{error:'只有阶段学习更新支持按学习阶段筛选草稿'}); return true;
+  }
   if (route === '/api/drafts' && req.method === 'GET') {
-    json(res,200,db.drafts.filter(d => scope === null || draftScope(d) === scope).sort((a,b) => b.updatedAt.localeCompare(a.updatedAt)));
+    json(res,200,db.drafts.filter(d => (scope === null || draftScope(d) === scope) && (planFilter === null || (d.planId || '') === planFilter)).sort((a,b) => b.updatedAt.localeCompare(a.updatedAt)));
     return true;
   }
   const match = route.match(/^\/api\/drafts\/([\w-]+)(\/publish)?$/);
@@ -338,6 +357,9 @@ async function writingApi(req, res, url) {
   if (scope !== null && previous && draftScope(previous) !== scope) {
     json(res,404,{error:'本栏目没有这份草稿'}); return true;
   }
+  if (planFilter !== null && previous && (previous.planId || '') !== planFilter) {
+    json(res,404,{error:'当前学习阶段没有这份草稿'}); return true;
+  }
   if (req.method === 'PUT' && !match[2]) {
     const input = await body(req, 2000000);
     const fields = await writingFields(input, previous);
@@ -345,6 +367,11 @@ async function writingApi(req, res, url) {
     if (expectedScope !== null && draftScope(fields) !== expectedScope) {
       json(res,400,{error:'请在草稿所属栏目编辑'}); return true;
     }
+    const expectedPlan = previous?.planId ?? (planFilter ?? undefined);
+    if (expectedPlan !== undefined && (fields.planId || '') !== expectedPlan) {
+      json(res,400,{error:'请在草稿所属学习阶段编辑'}); return true;
+    }
+    if (fields.planId) resolveStudyPlanId(fields.planId, fields.type, fields.section);
     const postId = previous?.postId || (typeof input.postId === 'string' ? input.postId : undefined);
     if (postId && !db.posts.some(p => p.id === postId)) throw new Error('原文章已被删除');
     if (input.revision !== db.drafts.find(d=>d.id===id)?.revision) { json(res,409,{ error:'草稿已在其他窗口更新，请重新打开后编辑' }); return true; }
@@ -361,8 +388,9 @@ async function writingApi(req, res, url) {
     if (!canPublish(previous)) throw new Error('请填写标题，以及正文、文档或关联链接');
     let post = previous.postId ? db.posts.find(p => p.id === previous.postId) : undefined;
     if (previous.postId && !post) throw new Error('原文章已被删除');
+    if (previous.planId && !db.studyPlans.some(plan => plan.id === previous.planId)) throw new Error('所属学习阶段不存在或已被删除');
     const {id: draftId, postId, revision, createdAt, updatedAt, ...fields} = previous;
-    if (post) { Object.assign(post, fields, {updatedAt:new Date().toISOString()}); if (fields.type !== 'study') delete post.section; }
+    if (post) { Object.assign(post, fields, {updatedAt:new Date().toISOString()}); if (fields.type !== 'study') delete post.section; if (!fields.planId) delete post.planId; }
     else { post = {...fields, id:crypto.randomUUID(), createdAt:new Date().toISOString()}; db.posts.push(post); }
     db.drafts = db.drafts.filter(d => d.id !== draftId); await save(); json(res,200,post); return true;
   }
@@ -443,10 +471,58 @@ function projectFields(input) {
   const url = friendUrl(input.url, true);
   return { title, description, status: input.status, url: url ? url + new URL(String(input.url).trim()).hash : '' };
 }
+function studyPlanFields(input, currentOrder) {
+  const title = clean(input.title, 80);
+  const goal = String(input.goal ?? '').trim().slice(0, 2000);
+  if (!title) throw new Error('请填写阶段标题');
+  const status = input.status === undefined ? 'active' : ['planned', 'active', 'completed'].includes(input.status) ? input.status : null;
+  if (!status) throw new Error('请选择计划中、进行中或已完成');
+  const nextOrder = db.studyPlans.reduce((max, item) => Math.max(max, Number(item.order) || 0), 0) + 1;
+  const rawOrder = input.order === undefined || input.order === '' ? (currentOrder ?? nextOrder) : Number(input.order);
+  if (!Number.isInteger(rawOrder) || rawOrder < 1 || rawOrder > 999) throw new Error('阶段顺序须为 1 到 999 的整数');
+  return { title, goal, status, order: rawOrder };
+}
+function sortedStudyPlans() {
+  return db.studyPlans.slice().sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || String(a.id).localeCompare(String(b.id)));
+}
 
 async function api(req, res, url) {
   if (req.method !== 'GET' && limited(req)) return json(res, 429, { error: '操作太频繁，请稍后再试' });
   const route = url.pathname;
+  if (route === '/api/study-plans') {
+    if (req.method === 'GET') return json(res, 200, sortedStudyPlans());
+    if (req.method === 'POST') {
+      if (!requireAdmin(req, res)) return;
+      const input = await body(req);
+      if (db.studyPlans.length >= 60) return json(res, 400, { error: '最多创建 60 个学习阶段' });
+      const fields = studyPlanFields(input);
+      const plan = { id: crypto.randomUUID(), ...fields, createdAt: new Date().toISOString() };
+      db.studyPlans.push(plan); await save(); return json(res, 201, plan);
+    }
+    return json(res, 405, { error: '请求方式不支持' });
+  }
+  const studyPlanId = route.match(/^\/api\/study-plans\/([\w-]+)$/)?.[1];
+  if (studyPlanId) {
+    if (!requireAdmin(req, res)) return;
+    const input = req.method === 'PUT' ? await body(req) : null;
+    const plan = db.studyPlans.find(item => item.id === studyPlanId);
+    if (!plan) return json(res, 404, { error: '学习阶段不存在' });
+    if (req.method === 'PUT') {
+      const fields = studyPlanFields(input, plan.order);
+      Object.assign(plan, fields, { updatedAt: new Date().toISOString() });
+      await save(); return json(res, 200, plan);
+    }
+    if (req.method === 'DELETE') {
+      const beforePosts = db.posts.length;
+      const beforeDrafts = db.drafts.length;
+      db.posts = db.posts.filter(post => post.planId !== studyPlanId);
+      db.drafts = db.drafts.filter(draft => draft.planId !== studyPlanId);
+      db.studyPlans = db.studyPlans.filter(item => item.id !== studyPlanId);
+      await save();
+      return json(res, 200, { ok: true, deletedPosts: beforePosts - db.posts.length, deletedDrafts: beforeDrafts - db.drafts.length });
+    }
+    return json(res, 405, { error: '请求方式不支持' });
+  }
   if (route === '/api/projects') {
     if (req.method === 'GET') return json(res, 200, db.projects);
     if (req.method === 'POST') {
@@ -581,6 +657,7 @@ async function api(req, res, url) {
       if (!requireAdmin(req, res)) return;
       const input = await body(req);
       const fields = { name: 40, handle: 40, intro: 120, bio: 2000, location: 80, birthday: 10, workExperience: 2000, education: 2000, email: 120, phone: 40, qq: 30, wechat: 60, github: 120, githubUrl: 500, contactNote: 300, educationPrimary: 500, educationMiddle: 500, educationHigh: 500, educationBachelor: 500, educationMaster: 500, educationDoctor: 500, educationPostdoc: 500 };
+      fields.x = fields.telegram = 240;
       for (const key of educationStageKeys) {
         const linkKey = `${key}Url`;
         fields[linkKey] = 500;
@@ -716,10 +793,13 @@ async function api(req, res, url) {
       const title = clean(input.title, 100), content = clean(input.content, 5000), tag = clean(input.tag, 30);
       const section = type === 'study' ? (input.section === 'work' ? 'work' : 'learning') : undefined;
       if (!type || !title || !content) return json(res, 400, { error: '请填写完整的标题和内容' });
-      let images;
-      try { images = await postImages(input.images); }
+      let images, planId;
+      try {
+        images = await postImages(input.images);
+        planId = resolveStudyPlanId(input.planId, type, section);
+      }
       catch (error) { return json(res, 400, { error: error.message }); }
-      const post = { id: crypto.randomUUID(), type, title, content, tag, images, ...recordDate(input.date), ...(section ? { section } : {}), createdAt: new Date().toISOString() };
+      const post = { id: crypto.randomUUID(), type, title, content, tag, images, ...recordDate(input.date), ...(section ? { section } : {}), ...(planId ? { planId } : {}), createdAt: new Date().toISOString() };
       db.posts.push(post); await save(); return json(res, 201, post);
     }
   }
@@ -734,12 +814,17 @@ async function api(req, res, url) {
       const title = clean(input.title, 100), content = clean(input.content, 5000), tag = clean(input.tag, 30);
       const section = type === 'study' ? (input.section === 'work' ? 'work' : 'learning') : undefined;
       if (!type || !title || !content) return json(res, 400, { error: '请填写完整的标题和内容' });
-      let images;
-      try { images = await postImages(input.images ?? post.images); }
+      let images, planId;
+      try {
+        images = await postImages(input.images ?? post.images);
+        planId = resolveStudyPlanId(input.planId, type, section, type === 'study' && section === 'learning' ? post.planId : '');
+      }
       catch (error) { return json(res, 400, { error: error.message }); }
       Object.assign(post, { type, title, content, tag, images, ...recordDate(input.date), updatedAt: new Date().toISOString() });
       if (section) post.section = section;
       else delete post.section;
+      if (planId) post.planId = planId;
+      else delete post.planId;
       await save(); return json(res, 200, post);
     }
     db.posts = db.posts.filter(p => p.id !== postId);

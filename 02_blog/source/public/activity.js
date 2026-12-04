@@ -83,7 +83,15 @@ function renderActivityPractice() {
     </div>
     <div class="activity-practice-stage" id="activity-practice-panel">
       ${renderActivityPanel(practiceSource, true)}
-      <div class="activity-wave" aria-hidden="true"><div class="activity-wave-band"></div></div>
+      <div class="activity-wave" aria-hidden="true"><div class="activity-wave-band">
+        <svg viewBox="0 0 1200 480" preserveAspectRatio="none" focusable="false">
+          <path class="surf-deep" d="M0 305C136 228 292 306 421 250C550 192 607 53 781 38C961 19 1085 91 1127 191C1079 147 991 148 954 193C906 252 988 312 1071 329C1134 343 1160 368 1200 385V480H0Z"/>
+          <path class="surf-face" d="M0 400C160 285 329 369 476 286C631 200 681 71 833 67C960 62 1051 118 1083 155C1036 136 970 144 941 182C875 272 984 338 1067 359C1124 374 1163 387 1200 417V480H0Z"/>
+          <path class="surf-foam" d="M371 270C542 224 582 92 734 50C889 6 1054 66 1127 191C1075 155 1045 151 1010 159C973 168 949 191 942 211C935 183 949 158 973 144C906 110 821 103 736 139C603 183 549 271 371 270Z"/>
+          <path class="surf-trails" d="M85 384C200 332 300 394 417 347S586 257 643 212M217 427C388 395 456 442 609 353S798 188 859 178M695 424C767 389 809 344 834 297M1016 393Q1111 427 1200 438"/>
+          <g class="surf-spray"><circle cx="1097" cy="110" r="5"/><circle cx="1130" cy="147" r="7"/><circle cx="1157" cy="197" r="4"/><circle cx="1105" cy="203" r="6"/><circle cx="1045" cy="115" r="4"/></g>
+        </svg>
+      </div></div>
     </div>
   </section>`;
 }
@@ -102,13 +110,20 @@ async function switchPracticeSource(button) {
     return;
   }
   const direction = source === 'leetcode' ? 1 : -1;
+  wave.classList.toggle('is-reversed', direction < 0);
   button.setAttribute('aria-disabled', 'true');
-  const incoming = wave.animate([{ transform: `translateX(${-100 * direction}%)` }, { transform: 'translateX(0)' }], { duration: 250, easing: 'ease-in', fill: 'forwards' });
+  const incoming = wave.animate([
+    { transform: `translate(${-100 * direction}%, 24%) scaleY(.8)` },
+    { transform: 'translate(0, -22%) scaleY(1.7)' }
+  ], { duration: 650, easing: 'cubic-bezier(.55,.08,.35,1)', fill: 'forwards' });
   try {
     await incoming.finished;
     if (!practice.isConnected) return;
     showPracticeSource(practice, source);
-    const outgoing = wave.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${100 * direction}%)` }], { duration: 320, easing: 'ease-out' });
+    const outgoing = wave.animate([
+      { transform: 'translate(0, -22%) scaleY(1.7)' },
+      { transform: `translate(${100 * direction}%, 20%) scaleY(.84)` }
+    ], { duration: 740, easing: 'cubic-bezier(.45,.05,.28,1)' });
     incoming.cancel();
     await outgoing.finished;
   } catch (error) {
