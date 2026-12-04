@@ -324,9 +324,10 @@ test('about page renders project entry above education even when education is em
   const { run, context } = await setup();
   run(`
     state.projects = [{id:'p1',title:'手帐重构',status:'active',description:'desc'},{id:'p2',title:'旧工具',status:'completed',description:''}];
-    state.profile = { ...previewData.profile, education: '', educationBachelor: '某大学' };
+    state.profile = { ...previewData.profile, education: '', educationBachelor: '某大学', birthday: '1990-01-02', email: 'demo@example.com' };
   `);
   const withEdu = run('about()');
+  assert.match(withEdu, /家乡[\s\S]*?生日[\s\S]*?1990-01-02[\s\S]*?邮箱/);
   assert.match(withEdu, /class="about-project-entry contact-external-link" id="about-projects" href="#work\?module=projects&from=about">查看个人项目/);
   assert.ok(withEdu.indexOf('about-project-entry') < withEdu.indexOf('profile-education'));
   run("state.profile = { ...previewData.profile, education: '', educationBachelor: '' };");

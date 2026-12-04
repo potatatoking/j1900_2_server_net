@@ -110,7 +110,7 @@ function updateMoodDayView() {
   });
   moodReadingAnimation?.cancel();
   reading.innerHTML = nextReading.innerHTML;
-  if (reading.animate && !motionReduced()) moodReadingAnimation = reading.animate([{opacity:.4,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:180,easing:'ease-out'});
+  if (reading.animate && !motionReduced()) moodReadingAnimation = reading.animate([{opacity:.4,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:135,easing:'ease-out'});
   return true;
 }
 

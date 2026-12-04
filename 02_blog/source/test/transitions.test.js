@@ -285,16 +285,19 @@ test('fan release commits its destination immediately and only animates the new 
 });
 
 
-test('fan preview fades over the destination and is cleared after the arrival', async () => {
+test('fan preview is hidden before rendering the destination and only the destination animates', async () => {
   const h = harness();
   h.bodyClasses.add('fan-previewing');
   h.node.hidden = false;
-  const navigation = h.blur(() => h.commits.push('destination'), true);
+  const navigation = h.blur(() => {
+    assert.equal(h.node.hidden, true);
+    assert.equal(h.bodyClasses.has('fan-previewing'), false);
+    h.commits.push('destination');
+  }, true);
   assert.deepEqual(h.commits, ['destination']);
-  assert.equal(h.node.hidden, false);
-  assert.equal(h.animations[0].keyframes[0].opacity, '.6');
-  assert.equal(h.animations[1].keyframes[0].filter, undefined);
-  h.animations[1].finish();
+  assert.equal(h.animations.length, 1);
+  assert.equal(h.animations[0].keyframes[0].filter, undefined);
+  h.animations[0].finish();
   await navigation;
   assert.equal(h.node.hidden, true);
   assert.equal(h.bodyClasses.has('fan-previewing'), false);

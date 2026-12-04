@@ -115,14 +115,14 @@ async function switchPracticeSource(button) {
   const stage = practice.querySelector('.activity-practice-stage');
   const oldPanel = practice.querySelector('[data-activity-panel]');
   const animatePanel = (panel, from, to, duration) => panel.animate([{ opacity: from }, { opacity: to }], { duration, easing: 'ease-in-out', fill: 'both' });
-  const oldPanelFade = animatePanel(oldPanel, 1, .16, 470);
+  const oldPanelFade = animatePanel(oldPanel, 1, .16, 350);
   oldPanelFade.finished.catch(() => {});
   const crest = { transform: 'translate(0, -16%) scaleY(1.2)', opacity: .88 };
   const incoming = wave.animate([
     { transform: `translate(${-90 * direction}%, 10%) scaleY(.96)`, opacity: 0 },
     { transform: `translate(${-52 * direction}%, -6%) scaleY(1.06)`, opacity: .63, offset: .55 },
     crest
-  ], { duration: 470, easing: 'cubic-bezier(.35,.08,.76,.71)', fill: 'forwards' });
+  ], { duration: 350, easing: 'cubic-bezier(.35,.08,.76,.71)', fill: 'forwards' });
   let outgoing, panelReveal, resize;
   try {
     await incoming.finished;
@@ -130,13 +130,13 @@ async function switchPracticeSource(button) {
     const before = stage.getBoundingClientRect().height;
     showPracticeSource(practice, source);
     const after = stage.getBoundingClientRect().height;
-    if (before !== after) resize = stage.animate([{ height: `${before}px` }, { height: `${after}px` }], { duration: 540, easing: 'ease-in-out' });
-    panelReveal = animatePanel(practice.querySelector('[data-activity-panel]'), .16, 1, 540);
+    if (before !== after) resize = stage.animate([{ height: `${before}px` }, { height: `${after}px` }], { duration: 405, easing: 'ease-in-out' });
+    panelReveal = animatePanel(practice.querySelector('[data-activity-panel]'), .16, 1, 405);
     outgoing = wave.animate([
       crest,
       { transform: `translate(${48 * direction}%, -5%) scaleY(1.07)`, opacity: .65, offset: .46 },
       { transform: `translate(${90 * direction}%, 12%) scaleY(.94)`, opacity: 0 }
-    ], { duration: 580, easing: 'cubic-bezier(.23,.28,.7,1)' });
+    ], { duration: 435, easing: 'cubic-bezier(.23,.28,.7,1)' });
     incoming.cancel();
     await Promise.all([outgoing.finished, panelReveal.finished, resize?.finished]);
   } catch (error) {

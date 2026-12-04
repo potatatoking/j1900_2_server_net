@@ -290,7 +290,7 @@ async function runModuleTransition(commit, pending) {
       const enter = track(frame.animate([
         { clipPath: `inset(${clip} round 10px)`, opacity: .28 },
         { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 }
-      ], { duration: 430, easing: 'cubic-bezier(.35, .08, .24, 1)', fill: 'forwards' }));
+      ], { duration: 320, easing: 'cubic-bezier(.35, .08, .24, 1)', fill: 'forwards' }));
       await enter.finished;
     } else if (pending.theme === 'pond') {
       const cx = anchorRect.left + anchorRect.width / 2;
@@ -298,11 +298,11 @@ async function runModuleTransition(commit, pending) {
       layer.innerHTML = `<div class="transition-pond-veil" aria-hidden="true"></div><span class="transition-pond-ripple" style="left:${cx}px;top:${cy}px" aria-hidden="true"></span><span class="transition-pond-ripple is-outer" style="left:${cx}px;top:${cy}px" aria-hidden="true"></span>`;
       const veil = layer.querySelector('.transition-pond-veil');
       const rings = [...layer.querySelectorAll('.transition-pond-ripple')];
-      const enter = track(veil.animate([{ opacity: 0 }, { opacity: .96 }], { duration: 520, easing: 'ease-in-out', fill: 'forwards' }));
+      const enter = track(veil.animate([{ opacity: 0 }, { opacity: .96 }], { duration: 390, easing: 'ease-in-out', fill: 'forwards' }));
       rings.forEach((ring, idx) => track(ring.animate([
         { opacity: .75, transform: 'translate(-50%, -50%) scale(.28)' },
         { opacity: 0, transform: `translate(-50%, -50%) scale(${idx ? 4.2 : 2.6})` }
-      ], { duration: idx ? 710 : 580, easing: 'cubic-bezier(.22, 1, .36, 1)', fill: 'forwards' })));
+      ], { duration: idx ? 530 : 435, easing: 'cubic-bezier(.22, 1, .36, 1)', fill: 'forwards' })));
       await enter.finished;
     } else {
       const dx = Math.max(220, viewportW - anchorRect.left + 80);
@@ -310,20 +310,20 @@ async function runModuleTransition(commit, pending) {
       layer.innerHTML = `<div class="transition-plane-veil" aria-hidden="true"></div><div class="transition-plane-flyer" style="left:${anchorRect.left}px;top:${anchorRect.top}px" aria-hidden="true"><svg viewBox="0 0 64 48"><path d="M4 26 58 6 38 42 27 30Z"/><path d="M58 6 24 27 27 30Z"/></svg></div>`;
       const veil = layer.querySelector('.transition-plane-veil');
       const flyer = layer.querySelector('.transition-plane-flyer');
-      track(veil.animate([{ opacity: 0 }, { opacity: .92 }], { duration: 520, easing: 'ease-in-out', fill: 'forwards' }));
+      track(veil.animate([{ opacity: 0 }, { opacity: .92 }], { duration: 390, easing: 'ease-in-out', fill: 'forwards' }));
       const fly = track(flyer.animate([
         { transform: 'translate(0, 0) rotate(0deg) scale(1)', opacity: 1 },
         { transform: `translate(${dx * .45}px, ${dy * .42}px) rotate(-10deg) scale(1.18)`, opacity: 1, offset: .52 },
         { transform: `translate(${dx}px, ${dy}px) rotate(-16deg) scale(1.3)`, opacity: .15 }
-      ], { duration: 580, easing: 'cubic-bezier(.5, .08, .25, 1)', fill: 'forwards' }));
+      ], { duration: 435, easing: 'cubic-bezier(.5, .08, .25, 1)', fill: 'forwards' }));
       await fly.finished;
     }
     if (activeVersion !== moduleTransitionVersion || pageVersion !== paperVersion) return;
     commit({ preserveModuleTransition: true });
     committed = true;
     const view = app.firstElementChild;
-    const reveal = view?.animate ? track(view.animate([{ opacity: .38, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: pending.theme === 'window' ? 290 : 420, easing: 'cubic-bezier(.22, 1, .36, 1)' })) : null;
-    const fadeOut = track(layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pending.theme === 'window' ? 250 : 365, easing: 'ease-out', fill: 'forwards' }));
+    const reveal = view?.animate ? track(view.animate([{ opacity: .38, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: pending.theme === 'window' ? 220 : 315, easing: 'cubic-bezier(.22, 1, .36, 1)' })) : null;
+    const fadeOut = track(layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pending.theme === 'window' ? 190 : 275, easing: 'ease-out', fill: 'forwards' }));
     await Promise.all([fadeOut.finished, reveal?.finished]);
   } catch {
     if (activeVersion === moduleTransitionVersion && pageVersion === paperVersion && !committed) commit();
@@ -342,7 +342,7 @@ async function softModuleCommit(commit) {
   commit();
   if (!app?.animate || motionReduced()) return;
   try {
-    blurNavigationAnimation = app.animate([{ opacity: .55, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 365, easing: 'ease-out' });
+    blurNavigationAnimation = app.animate([{ opacity: .55, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 275, easing: 'ease-out' });
     await blurNavigationAnimation.finished;
   } catch {}
   finally {
@@ -361,7 +361,7 @@ function updateContent(element, update) {
   const animation = element.animate([
     { height: `${before}px`, opacity: .72, overflow: 'clip' },
     { height: `${after}px`, opacity: 1, overflow: 'clip' }
-  ], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' });
+  ], { duration: 195, easing: 'cubic-bezier(.22,1,.36,1)' });
   contentAnimations.set(element, animation);
   animation.finished.catch(() => {}).finally(() => {
     if (contentAnimations.get(element) === animation) contentAnimations.delete(element);
@@ -386,7 +386,7 @@ async function paperTransition(commit, label, reverse = false, enabled = true) {
   let committed = false;
   try {
     // Cover the old view before changing its contents and scroll position.
-    paperAnimation = layer.animate([{ opacity: 0, transform: 'translateY(12px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out', fill: 'both' });
+    paperAnimation = layer.animate([{ opacity: 0, transform: 'translateY(12px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 165, easing: 'ease-out', fill: 'both' });
     await paperAnimation.finished;
     if (version !== paperVersion) return;
     paperAnimation.cancel();
@@ -396,7 +396,7 @@ async function paperTransition(commit, label, reverse = false, enabled = true) {
       { transform: 'rotateY(0deg)' },
       { transform: `rotateY(${angle * .6}deg)`, offset: .62 },
       { transform: `rotateY(${angle}deg)` }
-    ], { duration: narrow ? 570 : 660, easing: 'cubic-bezier(.3,.05,.2,1)', fill: 'forwards' });
+    ], { duration: narrow ? 430 : 495, easing: 'cubic-bezier(.3,.05,.2,1)', fill: 'forwards' });
     await paperAnimation.finished;
   } catch (error) {
     // A newer navigation owns the screen; never commit an outdated route.
@@ -454,7 +454,7 @@ function revealSections() {
   const pending = Array.from(items, (element, index) => ({ element, index, top: element.getBoundingClientRect().top }));
   for (const { element, index, top } of pending) {
     if (top < viewportHeight) continue;
-    element.style.setProperty('--reveal-delay', `${(index % 4) * 55}ms`);
+    element.style.setProperty('--reveal-delay', `${(index % 4) * 40}ms`);
     element.classList.add('reveal-item', 'reveal-pending');
     revealObserver.observe(element);
   }
@@ -705,7 +705,7 @@ function fanPaperArtwork(items = activeFanState().items) {
   const foldCount = items.length * 2, foldAngle = 90 / foldCount;
   const folds = Array.from({ length: foldCount }, (_, index) => {
     const angle = index * foldAngle;
-    return `<path class="fan-paper-leaf ${index % 2 ? 'is-valley' : 'is-ridge'}" data-fan-leaf="${items[Math.floor(index / 2)].id}" style="--rib-angle:${angle}deg" d="M${point(angle, 64)}L${point(angle, 294)}Q${point(angle + foldAngle / 2, 302)} ${point(angle + foldAngle, 294)}L${point(angle + foldAngle, 64)}A64 64 0 0 1 ${point(angle, 64)}Z"/>`;
+    return `<path class="fan-paper-leaf ${index % 2 ? 'is-valley' : 'is-ridge'}" data-fan-leaf="${items[Math.floor(index / 2)].id}" d="M${point(angle, 64)}L${point(angle, 294)}Q${point(angle + foldAngle / 2, 302)} ${point(angle + foldAngle, 294)}L${point(angle + foldAngle, 64)}A64 64 0 0 1 ${point(angle, 64)}Z"/>`;
   }).join('');
   const ribs = Array.from({ length: foldCount + 1 }, (_, index) => `<path class="fan-rib ${index === 0 || index === foldCount ? 'is-guard' : ''}" style="--rib-angle:${index * foldAngle}deg" d="M300 0L${point(index * foldAngle, 294)}"/>`).join('');
   return `<svg class="fan-paper" viewBox="0 0 300 300" aria-hidden="true"><defs><linearGradient id="fan-silk" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff8e9"/><stop offset=".5" stop-color="#f5e4df"/><stop offset="1" stop-color="#e3cfdb"/></linearGradient></defs><path fill="#fbf1e6" d="M300 0H210A90 90 0 0 0 300 90Z"/>${folds}${ribs}<path class="fan-paper-trim" d="M12 0A288 288 0 0 0 300 288M236 0A64 64 0 0 0 300 64"/><g class="fan-blossoms"><path d="M39 68q28 21 33 68m-15-29 18-15m-11 31-19-8"/><g transform="translate(53 87)"><circle cy="-4" r="3"/><circle cx="4" cy="-1" r="3"/><circle cx="2.5" cy="4" r="3"/><circle cx="-3" cy="3" r="3"/><circle cx="-4" cy="-2" r="3"/></g><g transform="translate(75 92) scale(.7)"><circle cy="-4" r="3"/><circle cx="4" cy="-1" r="3"/><circle cx="2.5" cy="4" r="3"/><circle cx="-3" cy="3" r="3"/><circle cx="-4" cy="-2" r="3"/></g><g transform="translate(66 123) scale(.8)"><circle cy="-4" r="3"/><circle cx="4" cy="-1" r="3"/><circle cx="2.5" cy="4" r="3"/><circle cx="-3" cy="3" r="3"/><circle cx="-4" cy="-2" r="3"/></g></g><circle class="fan-pivot" cx="300" cy="0" r="6"/></svg>`;
@@ -768,18 +768,18 @@ function selectFanPage(index, preview = true) {
   if (!preview) return;
   const layer = document.querySelector('#fan-preview');
   if (isCurrentFanItem(page, fanState)) {
-    layer.hidden = true;
-    document.body.classList.remove('fan-previewing');
+    clearFanPreview();
     return;
   }
   document.body.classList.add('fan-previewing');
   layer.hidden = false;
   layer.innerHTML = fanPreviewContent(page);
   fanPreviewAnimation?.cancel();
-  if (layer.animate && !motionReduced()) fanPreviewAnimation = layer.animate([
+  const copy = layer.querySelector?.('.fan-preview-copy');
+  if (copy?.animate && !motionReduced()) fanPreviewAnimation = copy.animate([
     { opacity: 0, transform: 'translateY(8px)' },
     { opacity: 1, transform: 'translateY(0)' }
-  ], { duration: 440, easing: 'cubic-bezier(.22,1,.36,1)' });
+  ], { duration: 165, easing: 'cubic-bezier(.22,1,.36,1)' });
   fanPreviewAnimation?.finished.catch(() => {});
 }
 function openFanNavigation(animate = true, focusTarget = '.fan-knob') {
@@ -805,7 +805,7 @@ function openFanNavigation(animate = true, focusTarget = '.fan-knob') {
   if (animate && panel.animate && !motionReduced()) fanPanelAnimation = panel.animate([
     start,
     { opacity: 1, transform: 'scale(1) rotate(0)' }
-  ], { duration: 680, easing: 'cubic-bezier(.22,1,.36,1)' });
+  ], { duration: 510, easing: 'cubic-bezier(.22,1,.36,1)' });
   (panel.querySelector(focusTarget) || panel.querySelector('.fan-knob'))?.focus({ preventScroll: true });
 }
 function clearFanPreview() {
@@ -813,6 +813,7 @@ function clearFanPreview() {
   const preview = document.querySelector('#fan-preview');
   if (preview) preview.hidden = true;
   fanPreviewAnimation?.cancel();
+  fanPreviewAnimation = null;
 }
 function closeFanNavigation(animate = true, focus = true, keepPreview = false) {
   const root = document.querySelector('#fan-navigation');
@@ -832,7 +833,7 @@ function closeFanNavigation(animate = true, focus = true, keepPreview = false) {
   fanPanelAnimation = null;
   if (!panel.hidden && animate && panel.animate && !motionReduced()) {
     const end = { opacity: 0, transform: keepPreview ? 'scale(.96) rotate(-4deg)' : 'scale(.12) rotate(-30deg)' };
-    const animation = panel.animate([start, end], { duration: keepPreview ? 260 : 420, easing: 'cubic-bezier(.4,0,1,1)' });
+    const animation = panel.animate([start, end], { duration: keepPreview ? 195 : 315, easing: 'cubic-bezier(.4,0,1,1)' });
     fanPanelAnimation = animation;
     animation.finished.then(() => { if (fanPanelAnimation === animation) { panel.hidden = true; fanPanelAnimation = null; } }, () => {});
   } else panel.hidden = true;
@@ -873,7 +874,8 @@ async function blurPageTransition(commit, fromFan = false) {
   blurNavigationAnimation?.cancel();
   cancelModuleTransition();
   document.querySelector('#paper-transition').hidden = true;
-  if (!app.animate || motionReduced()) { clearFanPreview(); document.body.classList.remove('page-blur-transition'); commit(); return; }
+  clearFanPreview();
+  if (!app.animate || motionReduced()) { document.body.classList.remove('page-blur-transition'); commit(); return; }
   document.body.classList.add('page-blur-transition');
   let committed = false;
   const showDestination = () => {
@@ -883,38 +885,21 @@ async function blurPageTransition(commit, fromFan = false) {
     committed = true;
   };
   try {
-    const preview = document.querySelector('#fan-preview');
-    const previewing = document.body.classList.contains('fan-previewing');
-    const previewStyle = fromFan && previewing ? getComputedStyle(preview) : null;
-    const previewStart = previewStyle ? { opacity: previewStyle.opacity, transform: previewStyle.transform } : null;
-    fanPreviewAnimation?.cancel();
     const compact = window.matchMedia('(max-width: 700px)').matches;
-    // A released fan already previews the destination. Reveal it immediately.
     if (!fromFan) {
-      const startOpacity = previewing ? .24 : 1;
       const exitFrames = compact ? [
-        { opacity: startOpacity, transform: 'translateY(0px)' },
+        { opacity: 1, transform: 'translateY(0px)' },
         { opacity: .4, transform: 'translateY(-5px)' }
       ] : [
-        { opacity: startOpacity, filter: previewing ? 'blur(8px)' : 'blur(0)', transform: 'translateY(0)' },
+        { opacity: 1, filter: 'blur(0)', transform: 'translateY(0)' },
         { opacity: .4, filter: 'blur(14px)', transform: 'translateY(-8px)' }
       ];
-      if (previewing && preview?.animate) fanPreviewAnimation = preview.animate([{ opacity: 1 }, { opacity: 0 }], { duration: compact ? 240 : 310, easing: 'ease-in', fill: 'forwards' });
-      fanPreviewAnimation?.finished.catch(() => {});
-      blurNavigationAnimation = app.animate(exitFrames, { duration: compact ? 250 : 370, easing: 'ease-in-out', fill: 'forwards' });
+      blurNavigationAnimation = app.animate(exitFrames, { duration: compact ? 190 : 280, easing: 'ease-in-out', fill: 'forwards' });
       await blurNavigationAnimation.finished;
       if (version !== paperVersion) return;
       blurNavigationAnimation.cancel();
     }
-    if (fromFan) document.body.classList.remove('fan-previewing');
-    else clearFanPreview();
     showDestination();
-    if (fromFan && previewing && !preview.hidden && preview.animate) {
-      fanPreviewAnimation = preview.animate([previewStart, { ...previewStart, opacity: 0 }], {
-        duration: 180, easing: 'ease-out', fill: 'forwards'
-      });
-      fanPreviewAnimation.finished.catch(() => {});
-    }
     const arrivalFrames = fromFan ? [
       { opacity: .82, transform: 'translateY(6px)' },
       { opacity: 1, transform: 'translateY(0px)' }
@@ -926,7 +911,7 @@ async function blurPageTransition(commit, fromFan = false) {
       { opacity: .8, filter: 'blur(6px)', transform: 'translateY(4px)', offset: .5 },
       { opacity: 1, filter: 'blur(0)', transform: 'translateY(0)' }
     ];
-    blurNavigationAnimation = app.animate(arrivalFrames, { duration: fromFan ? 570 : compact ? 680 : 620, easing: compact ? 'cubic-bezier(.25,.1,.25,1)' : 'cubic-bezier(.22,1,.36,1)', fill: 'both' });
+    blurNavigationAnimation = app.animate(arrivalFrames, { duration: fromFan ? 315 : compact ? 510 : 465, easing: compact ? 'cubic-bezier(.25,.1,.25,1)' : 'cubic-bezier(.22,1,.36,1)', fill: 'both' });
     await blurNavigationAnimation.finished;
   } catch {
     if (version === paperVersion && !committed) { clearFanPreview(); showDestination(); }
@@ -1385,7 +1370,7 @@ function animateBookEntrance(sourceRect) {
     { opacity: 0.45, transform: `translate(${x}px, ${y}px) scale(${sx}, ${sy}) rotate(-5deg)` },
     { opacity: 1, transform: `translate(${x * 0.14}px, ${y * 0.14 - 16}px) scale(0.94) rotate(1deg)`, offset: 0.36 },
     { opacity: 1, transform: 'translate(0, 0) scale(1) rotate(0deg)' }
-  ], { duration: 540, easing: 'cubic-bezier(.22,1,.36,1)' });
+  ], { duration: 405, easing: 'cubic-bezier(.22,1,.36,1)' });
   let coverAnim = null;
   let leftAnim = null;
   if (leftPage?.animate) {
@@ -1393,7 +1378,7 @@ function animateBookEntrance(sourceRect) {
       { opacity: 0 },
       { opacity: 0, offset: 0.42 },
       { opacity: 1 }
-    ], { duration: 560, easing: 'ease-out' });
+    ], { duration: 420, easing: 'ease-out' });
   }
   if (flap?.animate) {
     flap.hidden = false;
@@ -1401,7 +1386,7 @@ function animateBookEntrance(sourceRect) {
       { transform: 'rotateY(0deg)', opacity: 1 },
       { transform: 'rotateY(-95deg)', opacity: 0.95, offset: 0.56 },
       { transform: 'rotateY(-175deg)', opacity: 0 }
-    ], { duration: 580, delay: 80, easing: 'cubic-bezier(.26,.08,.2,1)', fill: 'forwards' });
+    ], { duration: 435, delay: 60, easing: 'cubic-bezier(.26,.08,.2,1)', fill: 'forwards' });
     coverAnim.onfinish = () => {
       if (bookEntrance?.cover !== coverAnim) return;
       flap.hidden = true;
@@ -1501,7 +1486,7 @@ function turnBookSpread(delta, targetSpread = null) {
     const animation = pages.animate([
       { opacity: .84, transformOrigin: edge, transform: `perspective(1100px) rotateY(${forward ? 6 : -6}deg) translateX(${forward ? 8 : -8}px)` },
       { opacity: 1, transformOrigin: edge, transform: 'perspective(1100px) rotateY(0deg) translateX(0px)' }
-    ], { duration: 220, easing: 'cubic-bezier(.2,.65,.25,1)', fill: 'both' });
+    ], { duration: 165, easing: 'cubic-bezier(.2,.65,.25,1)', fill: 'both' });
     const record = {animation, leaf, spreadEl, commitFinal:()=>{}, mobile:true, total:spreads.length};
     bookPageFlip = record;
     animation.finished.catch(()=>{}).finally(()=>finish(record));
@@ -1529,7 +1514,7 @@ function turnBookSpread(delta, targetSpread = null) {
   ];
   const animation = leaf.animate(keyframes, {
     direction: forward ? 'normal' : 'reverse',
-    duration: 420, easing: 'cubic-bezier(.42,.08,.42,.98)', fill: 'both'
+    duration: 315, easing: 'cubic-bezier(.42,.08,.42,.98)', fill: 'both'
   });
   const record = { animation, leaf, commitFinal, spreadEl, total:spreads.length };
   bookPageFlip = record;
@@ -1805,7 +1790,7 @@ function aboutProjectsCard() {
 function about() {
   const p = state.profile;
   const [original, translation, source] = todaysQuote();
-  return `<div class="container page page-about">${pageHead('NICE TO MEET YOU', '关于我 🎀', '你好呀，很高兴在这里与你相遇。', state.admin ? '<button class="btn tiny" data-action="edit-profile">✎ 编辑资料</button>' : '')}<div class="about-layout"><section id="profile" class="profile-card paper-card" aria-labelledby="profile-name"><header class="profile-identity"><div class="avatar">${p.avatar ? `<img src="${esc(previewImage(p.avatar))}" alt="${esc(p.name)}的头像">` : '🌸'}</div><div class="profile-identity-copy"><h2 id="profile-name">${esc(p.name)}</h2><div class="handle">@${esc((p.handle || "").replace(/^@+/, ""))}</div><p>${esc(p.intro)}</p></div></header>${p.bio ? `<div class="profile-bio"><span class="journal-kicker">A LETTER FROM ME</span><p>${esc(p.bio)}</p></div>` : ""}<div class="divider"></div><div class="meta"><div><span>📍 家乡</span>${esc(p.location)}</div>${contactRows(p)}${p.contactNote ? `<div class="contact-note">${esc(p.contactNote)}</div>` : ''}${p.birthday ? `<div><span>🎂 生日</span>${esc(p.birthday)}</div>` : ''}${p.workExperience ? `<div><span>💼 工作经历</span><div class="meta-detail">${esc(p.workExperience)}</div></div>` : ''}${aboutProjectsCard()}${educationRows(p)}${hobbyGrid(p)}</div></section></div><aside class="about-content quote-note" aria-label="今日寄语"><div class="quote-note-label"><span>✦ 今日寄语</span><small>A LITTLE LIGHT FOR YOU</small></div><div class="quote-note-body"><h2>送你一点小小光亮</h2><button class="saber-scene" data-day="${localDay()}" type="button" aria-label="让 Saber 举高寄语框" aria-pressed="false"><span class="saber-lift"><span class="saber-frame"><span class="saber-frame-label">A LITTLE LIGHT FOR YOU</span><span class="saber-quote-original">${esc(original)}</span><span class="saber-quote-translation">${esc(translation)}</span><span class="saber-quote-source">— ${esc(source)}</span><span class="saber-spark" aria-hidden="true">✦</span></span><img class="saber-character" src="./assets/saber-frame.png?preview=1" alt="Saber 双手托着寄语框" width="1176" height="1337"></span><span class="saber-hint">点点我，把小小光亮举高一点 ↑</span></button></div></aside>${bottomSearch()}</div>`;
+  return `<div class="container page page-about">${pageHead('NICE TO MEET YOU', '关于我 🎀', '你好呀，很高兴在这里与你相遇。', state.admin ? '<button class="btn tiny" data-action="edit-profile">✎ 编辑资料</button>' : '')}<div class="about-layout"><section id="profile" class="profile-card paper-card" aria-labelledby="profile-name"><header class="profile-identity"><div class="avatar">${p.avatar ? `<img src="${esc(previewImage(p.avatar))}" alt="${esc(p.name)}的头像">` : '🌸'}</div><div class="profile-identity-copy"><h2 id="profile-name">${esc(p.name)}</h2><div class="handle">@${esc((p.handle || "").replace(/^@+/, ""))}</div><p>${esc(p.intro)}</p></div></header>${p.bio ? `<div class="profile-bio"><span class="journal-kicker">A LETTER FROM ME</span><p>${esc(p.bio)}</p></div>` : ""}<div class="divider"></div><div class="meta"><div><span>📍 家乡</span>${esc(p.location)}</div>${p.birthday ? `<div><span>🎂 生日</span>${esc(p.birthday)}</div>` : ''}${contactRows(p)}${p.contactNote ? `<div class="contact-note">${esc(p.contactNote)}</div>` : ''}${p.workExperience ? `<div><span>💼 工作经历</span><div class="meta-detail">${esc(p.workExperience)}</div></div>` : ''}${aboutProjectsCard()}${educationRows(p)}${hobbyGrid(p)}</div></section></div><aside class="about-content quote-note" aria-label="今日寄语"><div class="quote-note-label"><span>✦ 今日寄语</span><small>A LITTLE LIGHT FOR YOU</small></div><div class="quote-note-body"><h2>送你一点小小光亮</h2><button class="saber-scene" data-day="${localDay()}" type="button" aria-label="让 Saber 举高寄语框" aria-pressed="false"><span class="saber-lift"><span class="saber-frame"><span class="saber-frame-label">A LITTLE LIGHT FOR YOU</span><span class="saber-quote-original">${esc(original)}</span><span class="saber-quote-translation">${esc(translation)}</span><span class="saber-quote-source">— ${esc(source)}</span><span class="saber-spark" aria-hidden="true">✦</span></span><img class="saber-character" src="./assets/saber-frame.png?preview=1" alt="Saber 双手托着寄语框" width="1176" height="1337"></span><span class="saber-hint">点点我，把小小光亮举高一点 ↑</span></button></div></aside>${bottomSearch()}</div>`;
 }
 function bottomSearch() {
   return `<section class="page-bottom-search" aria-label="页面底部搜索">${searchPanel()}</section>`;
@@ -1853,7 +1838,7 @@ function animateConversationEntrance(sourceRect, composing = false) {
     { opacity: 0, transform: `translate(${x}px, ${y}px) scale(${scale}) rotate(${sourceRect ? -2 : 0}deg)`, borderRadius: '48px 48px 48px 8px' },
     { opacity: 1, transform: 'translate(0, -3px) scale(1.01) rotate(.4deg)', offset: .78 },
     { opacity: 1, transform: 'translate(0, 0) scale(1) rotate(0)', borderRadius: getComputedStyle(modal).borderRadius }
-  ], { duration: composing ? 440 : sourceRect ? 360 : 280, easing: 'cubic-bezier(.22,1,.36,1)' });
+  ], { duration: composing ? 330 : sourceRect ? 270 : 210, easing: 'cubic-bezier(.22,1,.36,1)' });
   conversationEntrance = animation;
   animation.onfinish = () => {
     if (conversationEntrance !== animation) return;
@@ -1889,7 +1874,7 @@ async function requestModalClose() {
   modal.classList.add('modal-leaving');
   const animation = modal.animate([start, {
     opacity: 0, transform: `translate(${x}px, ${y}px) scale(${closingScale})`
-  }], { duration: 220, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+  }], { duration: 165, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
   modalExit = animation;
   return animation.finished.then(() => { if (modalExit === animation) closeModal(); }, () => {});
 }
@@ -2205,7 +2190,7 @@ function slideLifeFilter(nav, previous) {
   const animation = marker.animate([
     { transform: `translate(${previous.left - target.left}px, ${previous.top - target.top}px) scale(${previous.width / target.width}, ${previous.height / target.height})` },
     { transform: 'translate(0, 0) scale(1)' }
-  ], { duration: 340, easing: 'cubic-bezier(.22,1,.36,1)' });
+  ], { duration: 255, easing: 'cubic-bezier(.22,1,.36,1)' });
   animation.onfinish = () => { marker.remove(); nav.classList.remove('filter-sliding'); };
 }
 app.addEventListener('click', event => {
@@ -2243,7 +2228,7 @@ app.addEventListener('click', event => {
     if (timeline?.animate && !motionReduced()) timeline.animate([
       { opacity: 0, transform: `translate(${yearFilter ? 0 : 18}px, ${yearFilter ? 14 : 0}px)` },
       { opacity: 1, transform: 'translate(0, 0)' }
-    ], { duration: 320, easing: 'cubic-bezier(.22,1,.36,1)' });
+    ], { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)' });
   }
 
   const calendarButton = event.target.closest('[data-study-day], [data-study-month]');
@@ -2269,7 +2254,7 @@ app.addEventListener('click', event => {
     runner.closest('.study-companion').querySelector('.runner-hint').textContent = '今天也翻开一页吧 ✦';
     if (!motionReduced() && runner.animate) {
       runner.getAnimations().forEach(animation => animation.cancel());
-      runner.animate([{ transform: 'translate(0, 0)' }, { transform: 'translate(14px, -7px) rotate(-3deg)', offset: .25 }, { transform: 'translate(30px, 0)', offset: .5 }, { transform: 'translate(16px, -5px) rotate(2deg)', offset: .75 }, { transform: 'translate(0, 0)' }], { duration: 750, easing: 'ease-in-out' });
+      runner.animate([{ transform: 'translate(0, 0)' }, { transform: 'translate(14px, -7px) rotate(-3deg)', offset: .25 }, { transform: 'translate(30px, 0)', offset: .5 }, { transform: 'translate(16px, -5px) rotate(2deg)', offset: .75 }, { transform: 'translate(0, 0)' }], { duration: 560, easing: 'ease-in-out' });
     }
   }
   const greeting = event.target.closest('.greeting-scene');
@@ -2303,13 +2288,13 @@ app.addEventListener('click', event => {
       const img = document.querySelector('#home-artwork');
       img.src = `./assets/${artwork[0]}?preview=1`;
       img.alt = artwork[1];
-      if (!motionReduced() && img.animate) img.animate([{ opacity: .25, transform: 'scale(1.045)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 500, easing: 'ease-out' });
+      if (!motionReduced() && img.animate) img.animate([{ opacity: .25, transform: 'scale(1.045)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 375, easing: 'ease-out' });
       document.querySelector('#artwork-number').textContent = `FIG. 0${homeInteraction.artwork + 1} / 03`;
       document.querySelector('#artwork-note').textContent = artwork[2];
     }
     if (action === 'greeting') {
       toast('小凛：欢迎回来！今天也要留一点时间给喜欢的事 🥔');
-      if (!motionReduced()) homeButton.animate([{ transform: 'rotate(0)' }, { transform: 'translateY(-10px) rotate(-6deg)' }, { transform: 'rotate(4deg)' }, { transform: 'rotate(0)' }], { duration: 500 });
+      if (!motionReduced()) homeButton.animate([{ transform: 'rotate(0)' }, { transform: 'translateY(-10px) rotate(-6deg)' }, { transform: 'rotate(4deg)' }, { transform: 'rotate(0)' }], { duration: 375 });
     }
     if (action === 'random' && state.posts.length) {
       const otherPosts = state.posts.filter(post => post.id !== homeInteraction.lastPost);
