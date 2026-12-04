@@ -19,7 +19,10 @@ function projectEntry(item) {
   const sections = projectSections(item).filter(section => section.title && section.content?.trim());
   return `<article class="project-row" id="project-${id}" tabindex="-1" aria-labelledby="project-title-${id}">
     <header class="project-row-header">
-      <h1 id="project-title-${id}">${esc(item.title)}</h1>
+      <div class="project-row-title">
+        <span class="project-status" data-status="${item.status === 'completed' ? 'completed' : 'active'}">${item.status === 'completed' ? '已完成' : '进行中'}</span>
+        <h1 id="project-title-${id}">${esc(item.title)}</h1>
+      </div>
       ${item.url ? `<a class="project-external" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">打开项目 <span aria-hidden="true">↗</span></a>` : ''}
     </header>
     ${sections.map(({ title, content }) => `<section class="project-detail-section"><h2>${esc(title)}</h2><p class="project-description">${esc(content)}</p></section>`).join('')}
@@ -37,7 +40,10 @@ function projectGroup(status) {
   if (!projects.length) return '';
   const title = status === 'completed' ? '已完成' : '进行中';
   const directory = projectDirectoryHref();
-  return `<section class="project-group" aria-labelledby="projects-${status}-title"><h2 id="projects-${status}-title">${title}</h2><ul class="project-list">${projects.map(item => `<li><a class="project-directory-entry" href="${directory}&amp;item=project-${encodeURIComponent(item.id)}"><strong>${esc(item.title)}</strong><span aria-hidden="true">↗</span></a></li>`).join('')}</ul></section>`;
+  return `<section class="project-group" data-status="${status}" aria-labelledby="projects-${status}-title">
+    <header class="project-group-heading"><h2 id="projects-${status}-title">${title}</h2><span>${projects.length} 个项目</span></header>
+    <ul class="project-list">${projects.map(item => `<li><a class="project-directory-entry" href="${directory}&amp;item=project-${encodeURIComponent(item.id)}"><strong>${esc(item.title)}</strong><span aria-hidden="true">→</span></a></li>`).join('')}</ul>
+  </section>`;
 }
 
 function renderProjects() {
