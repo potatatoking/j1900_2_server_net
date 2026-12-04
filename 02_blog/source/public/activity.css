@@ -43,11 +43,6 @@
   gap: 5px;
   min-height: 44px;
 }
-#login-form + .practice-account-links {
-  border-top: 1px solid #e1d5dd;
-  margin: 20px 0 0;
-  padding-top: 12px;
-}
 .activity-practice-stage { position: relative; min-height: 128px; }
 .activity-practice-stage > .activity-panel { margin: 0; padding: 0; border: 0; background: transparent; }
 .activity-practice-stage .activity-title { align-items: center; }

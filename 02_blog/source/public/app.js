@@ -1655,7 +1655,7 @@ function workPage() {
     if (id.startsWith('project-') && typeof projectEntry === 'function') {
       const project = state.projects.find(item => `project-${item.id}` === id);
       return `<div class="container page page-work page-module-standalone page-projects">
-        ${moduleNavLinks(projectDirectoryHref(), '返回个人项目', fromAbout ? '#about?item=about-projects' : '#home?item=home-chapters', fromAbout ? '返回关于我' : '返回目录')}
+        ${moduleNavLinks(projectDirectoryHref(), '返回个人项目', fromAbout ? '#about?item=about-projects' : '', '返回关于我')}
         ${project ? projectEntry(project) : '<h1 class="projects-title">项目未找到</h1>'}
       </div>`;
     }
@@ -1896,7 +1896,7 @@ function openModal(html, options = {}) {
 }
 function closeModal() { modal.classList.remove('is-writing-focused'); stopModalExit(); stopConversationEntrance(); stopBookAnimations(); activeTopicId = ''; activeBookId = ''; modal.close(); modalContent.innerHTML = ''; }
 function loginForm() {
-  return `<form id="login-form"><label for="password">管理员密码</label><input class="field" type="password" id="password" name="password" required autocomplete="current-password" aria-describedby="login-error"><p id="login-error" role="alert" class="login-error" hidden></p><button class="btn" type="submit">进入管理后台</button></form>${practiceAccountLinks()}${!state.loginEnabled ? '<p class="status">请先在服务器设置 BLOG_ADMIN_PASSWORD。</p>' : ''}`;
+  return `<form id="login-form"><label for="password">管理员密码</label><input class="field" type="password" id="password" name="password" required autocomplete="current-password" aria-describedby="login-error"><p id="login-error" role="alert" class="login-error" hidden></p><button class="btn" type="submit">进入管理后台</button></form>${!state.loginEnabled ? '<p class="status">请先在服务器设置 BLOG_ADMIN_PASSWORD。</p>' : ''}`;
 }
 function adminModal() {
   if (!adminMode) return;

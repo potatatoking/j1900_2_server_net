@@ -86,6 +86,7 @@ test('legacy work hashes, direct paths, deep links and module overview links res
   context.location.hash = '#work?item=project-one';
   assert.match(run('workPage()'), /旧项目链接[\s\S]*?旧简介/);
   assert.match(run('workPage()'), /href="#work\?module=projects">← 返回个人项目/);
+  assert.doesNotMatch(run('workPage()'), /返回目录/);
   for (const hash of ['#work?item=commit-2026-10-19', '#work?item=study-work', '#study?item=study-work']) {
     context.location.hash = hash;
     assert.match(run('workPage()'), /data-source="github"/);

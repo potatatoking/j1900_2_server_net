@@ -58,6 +58,14 @@ test('LeetCode practice resets the selected date when the previous year is unava
   assert.doesNotMatch(html, new RegExp(`${previousYear}-03-01`));
 });
 
+test('practice links to the official platform logins only for site administrators', async () => {
+  const { run } = await setup();
+  assert.doesNotMatch(run('renderActivityPractice()'), /practice-account-links/);
+  const html = run('state.admin = true; renderActivityPractice()');
+  assert.match(html, /href="https:\/\/leetcode\.cn\/accounts\/login\/"/);
+  assert.match(html, /href="https:\/\/www\.luogu\.com\.cn\/auth\/login"/);
+});
+
 test('unconfigured sources and failed first reads do not invent empty statistics', async () => {
   const { run } = await setup();
   let html = run("state.activity.luogu = {status:'unconfigured'}; renderActivityPanel('luogu')");
