@@ -24,9 +24,13 @@
     const context = canvas.getContext('2d');
     if (!context) throw new Error('浏览器无法生成压缩图，请换用支持 Canvas 的浏览器');
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return encodePreview(canvas);
+  }
+  function encodePreview(canvas) {
+    const context = canvas.getContext('2d');
     let result = canvas.toDataURL('image/webp', .76);
     // Limit the thumbnail independently of the untouched original upload.
-    while (result.length > 340000 && canvas.width > 160) {
+    while (result.length > 340000 && Math.max(canvas.width, canvas.height) > 160) {
       const reduced = document.createElement('canvas');
       reduced.width = Math.max(1, Math.round(canvas.width * .75));
       reduced.height = Math.max(1, Math.round(canvas.height * .75));
@@ -40,7 +44,8 @@
   }
   async function prepare(input) {
     for (const [field, preview] of [['image', 'imagePreview'], ['avatarImage', 'avatarPreview'], ['coverImage', 'coverPreview']]) {
-      if (typeof input?.[field] === 'string' && input[field].startsWith('data:image/') && !input[preview]) input[preview] = await thumbnail(input[field]);
+      if (typeof input?.[field] !== 'string' || !input[field].startsWith('data:image/') || input[preview]) continue;
+      try { input[preview] = await thumbnail(input[field]); } catch { /* The original upload can still succeed. */ }
     }
     return input;
   }
@@ -54,5 +59,5 @@
   }
   document.addEventListener('click', openOriginal, true);
   document.addEventListener('keydown', openOriginal, true);
-  window.BlogImages = { source, thumbnail, prepare };
+  window.BlogImages = { source, encodePreview, prepare };
 })();

@@ -3,8 +3,13 @@ function cropImage(source, squareOnly = false) {
     const dialog = document.createElement('dialog');
     dialog.className = 'image-crop-dialog';
     dialog.setAttribute('aria-labelledby', 'crop-title');
+    dialog.setAttribute('aria-describedby', 'crop-help');
     dialog.innerHTML = `<h2 id="crop-title">裁剪图片</h2><div class="crop-stage"><img alt="待裁剪图片"></div><div class="crop-tools"><label>比例<select aria-label="裁剪比例"><option value="1">正方形</option>${squareOnly ? '' : '<option value="1.3333333333">横向 4:3</option><option value="0.75">纵向 3:4</option><option value="NaN">自由比例</option>'}</select></label><button type="button" data-tool="in" title="放大" aria-label="放大">+</button><button type="button" data-tool="out" title="缩小" aria-label="缩小">−</button><button type="button" data-tool="rotate" title="旋转 90 度" aria-label="旋转 90 度">↻</button><button type="button" data-tool="reset" title="重置" aria-label="重置">↺</button></div><p class="form-error" role="alert"></p><div class="crop-actions"><button type="button" data-result="cancel">取消</button><button type="button" data-result="original">使用原图</button><button type="button" class="btn" data-result="crop" disabled>完成裁剪</button></div>`;
     document.body.append(dialog);
+    const help = document.createElement('p');
+    help.id = 'crop-help';
+    help.textContent = '裁剪只影响页面预览，上传时保留原图。';
+    dialog.querySelector('.crop-stage').before(help);
     const image = dialog.querySelector('img');
     const confirm = dialog.querySelector('[data-result="crop"]');
     const tools = dialog.querySelectorAll('.crop-tools button, .crop-tools select');
@@ -31,14 +36,12 @@ function cropImage(source, squareOnly = false) {
       if (!button || button.disabled) return;
       const action = button.dataset.result;
       if (action === 'cancel') return cancel();
-      if (action === 'original') return finish(source);
+      if (action === 'original') return finish({ image: source });
       if (action === 'crop') {
         try {
-          const canvas = cropper.getCroppedCanvas({ maxWidth: 1600, maxHeight: 1600, imageSmoothingQuality: 'high' });
+          const canvas = cropper.getCroppedCanvas({ maxWidth: 1280, maxHeight: 1280, imageSmoothingQuality: 'high' });
           if (!canvas?.width || !canvas.height) throw new Error('请选择有效的裁剪区域');
-          const result = canvas.toDataURL('image/webp', 0.9);
-          if ((result.split(',')[1].length * 3 / 4 - (result.endsWith('==') ? 2 : result.endsWith('=') ? 1 : 0)) > 5_000_000) throw new Error('裁剪后的图片超过 5 MB，请缩小选区');
-          finish(result);
+          finish({ image: source, imagePreview: window.BlogImages.encodePreview(canvas) });
         } catch (error) { dialog.querySelector('.form-error').textContent = error.message; }
         return;
       }

@@ -1531,7 +1531,7 @@ function updateBookCoverPreview(form) {
   form.querySelector('[data-book-cover-source="url"]').hidden = uploading;
   fileInput.disabled = !uploading;
   urlInput.disabled = uploading;
-  const source = uploading ? (fileInput.dataset.image || form.dataset.cover || '') : urlInput.value.trim();
+  const source = uploading ? (fileInput.dataset.imagePreview || fileInput.dataset.image || form.dataset.cover || '') : urlInput.value.trim();
   const safeSource = safeBookCover(source, true);
   const image = form.querySelector('[data-book-cover-preview]');
   const placeholder = form.querySelector('[data-book-cover-placeholder]');
@@ -1567,7 +1567,7 @@ document.addEventListener('change', async event => {
     if (!form.isConnected) return;
     const cropped = await cropImage(raw);
     if (cropped && form.isConnected) {
-      input.dataset.image = cropped;
+      setImageSelection(input.dataset, 'image', cropped);
       updateBookCoverPreview(form);
     }
   } catch (problem) { error.textContent = problem.message; }
@@ -1583,9 +1583,9 @@ document.addEventListener('click', async event => {
     if (!source) return;
     submit.disabled = true;
     try {
-      const cropped = await cropImage(source);
+      const cropped = await recropImage(source);
       if (cropped && form.isConnected) {
-        input.dataset.image = cropped;
+        setImageSelection(input.dataset, 'image', cropped);
         updateBookCoverPreview(form);
       }
     } catch (error) { form.querySelector('.form-error').textContent = error.message; }
@@ -1597,6 +1597,7 @@ document.addEventListener('click', async event => {
     const form = removeBtn.closest('#reading-book-form');
     if (!form || form.querySelector('[type="submit"]').disabled) return;
     delete form.querySelector('#history-cover-file').dataset.image;
+    delete form.querySelector('#history-cover-file').dataset.imagePreview;
     form.dataset.cover = '';
     form.querySelector('#history-cover-url').value = '';
     form.querySelector('.form-error').textContent = '';
@@ -2034,11 +2035,23 @@ function previewImage(url) { return window.BlogImages ? window.BlogImages.source
 function postImageGallery(images = []) {
   return images.length ? `<div class="post-images ${images.length === 1 ? 'is-single' : 'is-multiple'}">${images.map((url, index) => `<a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(previewImage(url))}" alt="动态配图 ${index + 1}（点击查看原图）" loading="lazy" decoding="async"></a>`).join('')}</div>` : '';
 }
-function imageDraft(url) {
-  return `<div class="image-draft" data-src="${esc(url)}"><img src="${esc(url)}" alt="待发布的配图"><button type="button" data-crop-image aria-label="裁剪图片" title="裁剪图片">✂</button><button type="button" data-remove-image aria-label="移除图片" title="移除图片"><span class="close-mark" aria-hidden="true"></span></button></div>`;
+function imageDraft(url, preview) {
+  return `<div class="image-draft" data-src="${esc(url)}"${preview ? ` data-image-preview="${esc(preview)}"` : ''}><img src="${esc(preview || previewImage(url))}" alt="待发布的配图"><button type="button" data-crop-image aria-label="裁剪图片" title="裁剪图片">✂</button><button type="button" data-remove-image aria-label="移除图片" title="移除图片"><span class="close-mark" aria-hidden="true"></span></button></div>`;
+}
+function setImageSelection(dataset, field, { image, imagePreview }) {
+  dataset[field] = image;
+  if (imagePreview) dataset.imagePreview = imagePreview;
+  else delete dataset.imagePreview;
+}
+async function recropImage(source, squareOnly) {
+  const selection = await cropImage(source, squareOnly);
+  if (!selection?.imagePreview || source.startsWith('data:image/')) return selection;
+  const response = await fetch(source);
+  if (!response.ok) throw new Error('无法读取原图，请重新选择图片');
+  return { ...selection, image: await imageData(await response.blob()) };
 }
 function postImageEditor(images = []) {
-  return `<label for="post-images">图片（最多 9 张，每张不超过 5 MB）</label><input class="field" id="post-images" type="file" accept="image/png,image/jpeg,image/webp" multiple aria-describedby="post-image-error"><div class="image-drafts">${images.map(imageDraft).join('')}</div><p id="post-image-error" class="form-error" role="alert"></p>`;
+  return `<label for="post-images">图片（最多 9 张，每张不超过 5 MB）</label><input class="field" id="post-images" type="file" accept="image/png,image/jpeg,image/webp" multiple aria-describedby="post-image-error"><div class="image-drafts">${images.map(url => imageDraft(url)).join('')}</div><p id="post-image-error" class="form-error" role="alert"></p>`;
 }
 document.addEventListener('click', event => {
   const remove = event.target.closest('[data-remove-image]');
@@ -2063,10 +2076,10 @@ document.addEventListener('change', async event => {
       const image = await cropImage(source, avatar);
       if (!image) break;
       if (avatar) {
-        input.dataset.image = image;
+        setImageSelection(input.dataset, 'image', image);
         form.querySelector('[data-crop-avatar]').hidden = false;
-        form.querySelector('.avatar-preview').innerHTML = `<img src="${esc(image)}" alt="头像预览">`;
-      } else drafts.insertAdjacentHTML('beforeend', imageDraft(image));
+        form.querySelector('.avatar-preview').innerHTML = `<img src="${esc(image.imagePreview || image.image)}" alt="头像预览">`;
+      } else drafts.insertAdjacentHTML('beforeend', imageDraft(image.image, image.imagePreview));
     }
   } catch (problem) { error.textContent = problem.message; }
   finally { input.value = ''; input.disabled = false; submit.disabled = false; }
@@ -2081,13 +2094,13 @@ document.addEventListener('click', async event => {
     if (button.hasAttribute('data-crop-avatar')) {
       const input = form.querySelector('#profile-avatar');
       const preview = form.querySelector('.avatar-preview img');
-      const image = await cropImage(input.dataset.image || preview.src, true);
-      if (image) { input.dataset.image = image; preview.src = image; }
+      const image = await recropImage(input.dataset.image || preview.src, true);
+      if (image) { setImageSelection(input.dataset, 'image', image); preview.src = image.imagePreview || image.image; }
       return;
     }
     const draft = button.closest('.image-draft');
-    const image = await cropImage(draft.dataset.src);
-    if (image) { draft.dataset.src = image; draft.querySelector('img').src = image; }
+    const image = await recropImage(draft.dataset.src);
+    if (image) { setImageSelection(draft.dataset, 'src', image); draft.querySelector('img').src = image.imagePreview || image.image; }
   } catch (error) { toast(error.message); }
   finally { submit.disabled = false; }
 });
@@ -2421,7 +2434,7 @@ document.addEventListener('submit', async event => {
       values.images = [];
       for (const item of form.querySelectorAll('.image-draft')) {
         if (item.dataset.src.startsWith('data:')) {
-          const uploaded = await request('/api/images', { method: 'POST', body: JSON.stringify({ image: item.dataset.src }) });
+          const uploaded = await request('/api/images', { method: 'POST', body: JSON.stringify({ image: item.dataset.src, imagePreview: item.dataset.imagePreview }) });
           item.dataset.src = uploaded.url;
         }
         values.images.push(item.dataset.src);
@@ -2472,9 +2485,9 @@ document.addEventListener('submit', async event => {
         detail: row.querySelector('.hobby-detail').value.trim()
       }));
       if (values.hobbyDetails.some(item => !item.name && item.detail)) throw new Error('请为每张爱好卡片填写名称');
-      const avatarImage = form.querySelector('#profile-avatar')?.dataset.image;
+      const avatar = form.querySelector('#profile-avatar')?.dataset;
       delete values.avatarFile;
-      if (avatarImage) await request('/api/profile/avatar', { method: 'POST', body: JSON.stringify({ image: avatarImage }) });
+      if (avatar?.image?.startsWith('data:image/')) await request('/api/profile/avatar', { method: 'POST', body: JSON.stringify({ image: avatar.image, imagePreview: avatar.imagePreview }) });
       state.profile = await request('/api/profile', { method: 'PUT', body: JSON.stringify(values) });
       await requestModalClose(); render(); toast('资料已保存');
     }
@@ -2482,10 +2495,10 @@ document.addEventListener('submit', async event => {
       const id = form.dataset.id;
       if (form.id === 'reading-book-form') {
         if (values.coverSource === 'upload') {
-          const coverImage = form.querySelector('#history-cover-file')?.dataset.image;
-          if (coverImage?.startsWith('data:')) {
+          const cover = form.querySelector('#history-cover-file')?.dataset;
+          if (cover?.image?.startsWith('data:')) {
             button.textContent = '正在上传封面…';
-            const uploaded = await request('/api/images', { method: 'POST', body: JSON.stringify({ image: coverImage }) });
+            const uploaded = await request('/api/images', { method: 'POST', body: JSON.stringify({ image: cover.image, imagePreview: cover.imagePreview }) });
             values.cover = uploaded.url;
           } else values.cover = form.dataset.cover || '';
         } else values.cover = (values.coverUrl || '').trim();

@@ -63,8 +63,8 @@ test('reader inline images use previews while editor round trips keep original a
   assert.match(reader, /tabindex="0"/);
   assert.match(reader, /&lt;测试&gt;/);
   const editor = run('window.BlogWriter.renderNodes(imageDoc)');
-  assert.match(editor, /src="\/assets\/uploads\/photo.jpg"/);
-  assert.doesNotMatch(editor, /preview=1|data-image-original/);
+  assert.match(editor, /src="\/assets\/uploads\/photo.jpg\?preview=1"/);
+  assert.doesNotMatch(editor, /data-image-original/);
   assert.equal(run("window.BlogImages.source('https://blog.test/assets/uploads/a.jpg')"), 'https://blog.test/assets/uploads/a.jpg?preview=1');
   assert.equal(run("window.BlogImages.source('https://other.test/a.jpg')"), 'https://other.test/a.jpg');
 });

@@ -23,7 +23,11 @@
       if (n.type === 'text') return escape(n.text);
       if (!tags.has(n.type)) return '';
       if (n.type === 'br') return '<br>';
-      if (n.type === 'img') return /^\/assets\/uploads\/[\w-]+\.(png|jpg|webp)$/.test(n.src || '') ? (previews ? `<img class="document-image-original" src="${escape(window.BlogImages.source(n.src))}" alt="${escape(n.alt)}" loading="lazy" decoding="async" data-image-original="${escape(n.src)}" role="button" tabindex="0" aria-label="查看原图：${escape(n.alt || '正文配图')}">` : `<img src="${escape(n.src)}" alt="${escape(n.alt)}" loading="lazy">`) : '';
+      if (n.type === 'img') {
+        if (!/^\/assets\/uploads\/[\w-]+\.(png|jpg|webp)$/.test(n.src || '')) return '';
+        const src = escape(window.BlogImages.source(n.src));
+        return previews ? `<img class="document-image-original" src="${src}" alt="${escape(n.alt)}" loading="lazy" decoding="async" data-image-original="${escape(n.src)}" role="button" tabindex="0" aria-label="查看原图：${escape(n.alt || '正文配图')}">` : `<img src="${src}" alt="${escape(n.alt)}" loading="lazy">`;
+      }
       const inner = renderNodes(n.children || [], previews);
       if (n.type === 'a') return url(n.href) ? `<a href="${escape(url(n.href))}" target="_blank" rel="noopener noreferrer nofollow ugc">${inner}</a>` : inner;
       return `<${n.type}>${inner}</${n.type}>`;
@@ -39,7 +43,10 @@
       if (n.nodeType !== 1 || ['SCRIPT','STYLE','IFRAME','OBJECT','SVG','MATH'].includes(n.tagName)) return [];
       let type = n.tagName.toLowerCase();
       type = ({div:'p',b:'strong',i:'em'})[type] || type;
-      if (type === 'img') return /^\/assets\/uploads\/[\w-]+\.(png|jpg|webp)$/.test(n.getAttribute('src') || '') ? [{type,src:n.getAttribute('src'),alt:n.alt || ''}] : [];
+      if (type === 'img') {
+        const src = (n.getAttribute('src') || '').replace(/\?preview=1$/, '');
+        return /^\/assets\/uploads\/[\w-]+\.(png|jpg|webp)$/.test(src) ? [{type,src,alt:n.alt || ''}] : [];
+      }
       if (type === 'br') return [{type}];
       const children = serialize(n);
       if (type === 'a') return url(n.getAttribute('href')) ? [{type,href:url(n.getAttribute('href')),children}] : children;
@@ -191,9 +198,9 @@
             if (!form.isConnected) break;
             if (!cropped) continue;
             status('正在上传图片，请稍候…');
-            const value = await api('/api/writing/images','POST',{image:cropped});
+            const value = await api('/api/writing/images','POST',cropped);
             if (form.isConnected) {
-              insert(`<p><img src="${escape(value.url)}" alt="${escape(file.name)}"></p><p><br></p>`);
+              insert(`<p>${renderNodes([{ type: 'img', src: value.url, alt: file.name }])}</p><p><br></p>`);
               changed = true;
             }
           }
