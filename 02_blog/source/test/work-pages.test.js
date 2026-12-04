@@ -54,6 +54,7 @@ test('learning and work pages isolate activities, archives, reading and project 
   assert.match(workOverview, /id="site-search"/);
   assert.doesNotMatch(workOverview, /module=search|section-entry-meta|01 \/|class="growth-page-nav"|data-source="github"|class="work-projects"|data-source="luogu"|id="reading-plan"|id="study-learning"/);
   context.location.hash = '#work?module=projects';
+  assert.match(run('workPage()'), /href="#home\?item=home-chapters">← 返回目录/);
   const workProjects = run('workPage()');
   assert.match(workProjects, /href="#work">← 返回工作记录/);
   assert.match(workProjects, /class="work-projects"/);

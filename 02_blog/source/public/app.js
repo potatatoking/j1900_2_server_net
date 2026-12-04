@@ -142,8 +142,10 @@ async function load() {
   if (filePreview) { Object.assign(state, previewData); render(); return; }
   try {
     const [posts, topics, moods, profile, readingPlan, readingHistory, session, friends, activity, projects, studyPlansList] = await Promise.all([request('/api/posts'), request('/api/topics'), request('/api/moods'), request('/api/profile'), request('/api/reading-plan'), request('/api/reading-history'), adminMode ? request('/api/session') : Promise.resolve({ admin: false, loginEnabled: false }), request('/api/friends'), request('/api/activity').catch(() => null), request('/api/projects'), request('/api/study-plans')]);
-    if (session.admin) friends.splice(0, friends.length, ...await request('/api/friends?review=1'));
-    Object.assign(state, { activity, projects, studyPlans: studyPlansList, friends, posts, topics, moods, profile, readingPlan, readingHistory, admin: session.admin, loginEnabled: session.loginEnabled });
+    const [reviewedFriends, adminTopics] = session.admin
+      ? await Promise.all([request('/api/friends?review=1'), request('/api/topics?contacts=1')])
+      : [friends, topics];
+    Object.assign(state, { activity, projects, studyPlans: studyPlansList, friends: reviewedFriends, posts, topics: adminTopics, moods, profile, readingPlan, readingHistory, admin: session.admin, loginEnabled: session.loginEnabled });
     render();
   } catch (error) { app.innerHTML = `<div class="container empty"><span class="emoji">☁️</span>暂时无法加载小站：${esc(error.message)}</div>`; }
 }
@@ -1653,12 +1655,12 @@ function workPage() {
     if (id.startsWith('project-') && typeof projectEntry === 'function') {
       const project = state.projects.find(item => `project-${item.id}` === id);
       return `<div class="container page page-work page-module-standalone page-projects">
-        ${moduleNavLinks(projectDirectoryHref(), '返回个人项目', fromAbout ? '#about?item=about-projects' : '', fromAbout ? '返回关于我' : '')}
+        ${moduleNavLinks(projectDirectoryHref(), '返回个人项目', fromAbout ? '#about?item=about-projects' : '#home?item=home-chapters', fromAbout ? '返回关于我' : '返回目录')}
         ${project ? projectEntry(project) : '<h1 class="projects-title">项目未找到</h1>'}
       </div>`;
     }
     return `<div class="container page page-work page-module-standalone page-projects">
-      ${moduleNavLinks(fromAbout ? '#about?item=about-projects' : '#work', fromAbout ? '返回关于我' : '返回工作记录')}
+      ${moduleNavLinks(fromAbout ? '#about?item=about-projects' : '#work', fromAbout ? '返回关于我' : '返回工作记录', fromAbout ? '' : '#home?item=home-chapters', '返回目录')}
       <h1 class="projects-title">个人项目</h1>
       ${typeof renderProjects === 'function' ? renderProjects() : ''}
     </div>`;
@@ -1801,15 +1803,21 @@ function talk() {
 }
 const topicDrafts = new Map();
 let activeTopicId = '';
+function commentEmailField(id, value = '') {
+  return `<label for="${id}">邮箱（选填，仅站长可见）</label><input class="field" id="${id}" name="email" type="email" autocomplete="email" maxlength="254" value="${esc(value)}">`;
+}
+function adminCommentEmail(comment) {
+  return state.admin && comment.email ? `<small class="conversation-email">${esc(comment.email)}</small>` : '';
+}
 function newTopicModal(sourceRect) {
-  openModal(`<h2>吹起一个新气泡 💬</h2><p>发起新话题，让路过的人加入聊天。提交后会公开显示。</p><form id="topic-form"><label for="topic-author">你的昵称</label><input class="field" id="topic-author" name="author" maxlength="30" required><label for="topic-title">话题标题</label><input class="field" id="topic-title" name="title" maxlength="100" required><label for="topic-content">想聊些什么</label><textarea class="field" id="topic-content" name="content" maxlength="2000" required></textarea><p class="form-error" role="alert"></p><button class="btn" type="submit">发布话题</button></form>`);
+  openModal(`<h2>吹起一个新气泡 💬</h2><p>发起新话题，让路过的人加入聊天。提交后会公开显示。</p><form id="topic-form"><label for="topic-author">你的昵称</label><input class="field" id="topic-author" name="author" maxlength="30" required>${commentEmailField('topic-email')}<label for="topic-title">话题标题</label><input class="field" id="topic-title" name="title" maxlength="100" required><label for="topic-content">想聊些什么</label><textarea class="field" id="topic-content" name="content" maxlength="2000" required></textarea><p class="form-error" role="alert"></p><button class="btn" type="submit">发布话题</button></form>`);
   animateConversationEntrance(sourceRect, true);
 }
 function topicConversation(id, focusReply = false) {
   const topic = state.topics.find(item => item.id === id);
   if (!topic) return;
   const draft = topicDrafts.get(id) || { author: '', content: '' };
-  openModal(`<section class="conversation"><span class="journal-kicker">A LITTLE CONVERSATION</span><label for="conversation-topic">选择留言帖子</label><select class="field" id="conversation-topic">${state.topics.map(item => `<option value="${esc(item.id)}" ${item.id === id ? 'selected' : ''}>${esc(item.title)} · ${esc(item.author)}</option>`).join('')}</select><h2 id="conversation-title">${esc(topic.title)}</h2><div class="conversation-switch" role="tablist" aria-label="留言模式" data-mode="${focusReply ? 'write' : 'read'}"><button type="button" id="conversation-read-tab" role="tab" aria-controls="conversation-read" aria-selected="${!focusReply}" tabindex="${focusReply ? '-1' : '0'}" data-conversation-mode="read">查看留言 · ${topic.replies.length}</button><button type="button" id="conversation-write-tab" role="tab" aria-controls="conversation-write" aria-selected="${focusReply}" tabindex="${focusReply ? '0' : '-1'}" data-conversation-mode="write">写留言 ↗</button></div><div id="conversation-read" role="tabpanel" aria-labelledby="conversation-read-tab" ${focusReply ? 'hidden' : ''}><div class="conversation-scroll"><div class="conversation-message conversation-original"><div class="conversation-meta"><strong>${esc(topic.author)}</strong><time>${date(topic.createdAt)}</time></div><div>${writingRender(topic)}</div></div>${topic.replies.map(reply => `<div class="conversation-message"><div class="conversation-meta"><strong>${esc(reply.author)}</strong><time>${date(reply.createdAt)}</time></div><div>${writingRender(reply)}</div></div>`).join('') || '<p class="conversation-empty">还没有留言，来接上第一句话吧。</p>'}</div></div><div id="conversation-write" role="tabpanel" aria-labelledby="conversation-write-tab" ${focusReply ? '' : 'hidden'}><p class="conversation-compose-hint">给「${esc(topic.title)}」留一句话吧。</p><form class="reply-form conversation-reply" data-topic="${esc(topic.id)}"><label for="reply-author">你的昵称</label><input class="field" id="reply-author" name="author" maxlength="30" value="${esc(draft.author)}" required><label for="reply-content">给这个帖子的留言</label><textarea class="field" id="reply-content" name="content" maxlength="1000" required placeholder="写下想说的话…">${esc(draft.content)}</textarea><small>留言提交后会公开显示。</small><p class="form-error" role="alert"></p><button class="btn" type="submit">发送留言 ↗</button></form></div></section>`);
+  openModal(`<section class="conversation"><span class="journal-kicker">A LITTLE CONVERSATION</span><label for="conversation-topic">选择留言帖子</label><select class="field" id="conversation-topic">${state.topics.map(item => `<option value="${esc(item.id)}" ${item.id === id ? 'selected' : ''}>${esc(item.title)} · ${esc(item.author)}</option>`).join('')}</select><h2 id="conversation-title">${esc(topic.title)}</h2><div class="conversation-switch" role="tablist" aria-label="留言模式" data-mode="${focusReply ? 'write' : 'read'}"><button type="button" id="conversation-read-tab" role="tab" aria-controls="conversation-read" aria-selected="${!focusReply}" tabindex="${focusReply ? '-1' : '0'}" data-conversation-mode="read">查看留言 · ${topic.replies.length}</button><button type="button" id="conversation-write-tab" role="tab" aria-controls="conversation-write" aria-selected="${focusReply}" tabindex="${focusReply ? '0' : '-1'}" data-conversation-mode="write">写留言 ↗</button></div><div id="conversation-read" role="tabpanel" aria-labelledby="conversation-read-tab" ${focusReply ? 'hidden' : ''}><div class="conversation-scroll"><div class="conversation-message conversation-original"><div class="conversation-meta"><strong>${esc(topic.author)}</strong>${adminCommentEmail(topic)}<time>${date(topic.createdAt)}</time></div><div>${writingRender(topic)}</div></div>${topic.replies.map(reply => `<div class="conversation-message"><div class="conversation-meta"><strong>${esc(reply.author)}</strong>${adminCommentEmail(reply)}<time>${date(reply.createdAt)}</time></div><div>${writingRender(reply)}</div></div>`).join('') || '<p class="conversation-empty">还没有留言，来接上第一句话吧。</p>'}</div></div><div id="conversation-write" role="tabpanel" aria-labelledby="conversation-write-tab" ${focusReply ? '' : 'hidden'}><p class="conversation-compose-hint">给「${esc(topic.title)}」留一句话吧。</p><form class="reply-form conversation-reply" data-topic="${esc(topic.id)}"><label for="reply-author">你的昵称</label><input class="field" id="reply-author" name="author" maxlength="30" value="${esc(draft.author)}" required>${commentEmailField('reply-email', draft.email)}<label for="reply-content">给这个帖子的留言</label><textarea class="field" id="reply-content" name="content" maxlength="1000" required placeholder="写下想说的话…">${esc(draft.content)}</textarea><small>留言提交后会公开显示。</small><p class="form-error" role="alert"></p><button class="btn" type="submit">发送留言 ↗</button></form></div></section>`);
   activeTopicId = id;
   modal.setAttribute('aria-labelledby', 'conversation-title');
   if (focusReply) document.querySelector('#reply-content')?.focus();
@@ -2127,7 +2135,7 @@ app.addEventListener('input', event => {
 });
 modal.addEventListener('input', event => {
   const form = event.target.closest('.conversation-reply');
-  if (form) topicDrafts.set(form.dataset.topic, { author: form.elements.author.value, content: form.elements.content.value });
+  if (form) topicDrafts.set(form.dataset.topic, { author: form.elements.author.value, email: form.elements.email?.value || '', content: form.elements.content.value });
 });
 function setConversationMode(mode, focus = false) {
   const switcher = modal.querySelector('.conversation-switch');
@@ -2389,7 +2397,7 @@ document.addEventListener('click', async event => {
     if (action === 'edit-reading-book' && state.admin) readingBookEditor(id);
     if (action === 'edit-reading-log' && state.admin) readingLogEditor(id, button.dataset.log);
     if (action === 'change-password') passwordModal();
-    if (action === 'logout') { await request('/api/logout', { method: 'POST' }); state.admin = false; state.friends = await request('/api/friends'); await requestModalClose(); render(); toast('已退出登录'); }
+    if (action === 'logout') { await request('/api/logout', { method: 'POST' }); state.admin = false; [state.friends, state.topics] = await Promise.all([request('/api/friends'), request('/api/topics')]); await requestModalClose(); render(); toast('已退出登录'); }
     if (action === 'delete-post' && confirm('确定删除这篇内容吗？')) { const targetPost = state.posts.find(post => post.id === id); const reopenUpdates = targetPost?.type === 'update' && modal.open; await request(`/api/posts/${id}`, { method: 'DELETE' }); state.posts = state.posts.filter(p => p.id !== id); if (reopenUpdates) { await requestModalClose(); render(); blogUpdatesModal(); } else if (location.hash.includes('?item=post-')) location.hash = targetPost ? postListHash(targetPost) : `#${route()}`; else render(); toast('内容已删除'); }
     if (action === 'delete-topic' && confirm('确定删除这条留言和所有回复吗？')) { await request(`/api/topics/${id}`, { method: 'DELETE' }); state.topics = state.topics.filter(t => t.id !== id); render(); toast('留言已删除'); }
   } catch (error) { toast(error.message); }
@@ -2432,11 +2440,11 @@ document.addEventListener('submit', async event => {
       if (state.admin || friend.status === 'published') state.friends = state.friends.filter(item => item.id !== friend.id).concat(friend);
       await requestModalClose(); render(); toast(friend.status === 'published' ? '友链已发布' : state.admin ? '友链已保存' : '申请已提交，等待站长审核');
     }
-    if (form.id === 'login-form') { const result = await request('/api/login', { method: 'POST', body: JSON.stringify(values) }); state.admin = result.admin; state.friends = await request('/api/friends?review=1'); state.activity = await request('/api/activity').catch(() => state.activity); await requestModalClose(); render(); toast('欢迎回来，站长 🥔'); }
+    if (form.id === 'login-form') { const result = await request('/api/login', { method: 'POST', body: JSON.stringify(values) }); state.admin = result.admin; [state.friends, state.topics, state.activity] = await Promise.all([request('/api/friends?review=1'), request('/api/topics?contacts=1'), request('/api/activity').catch(() => state.activity)]); await requestModalClose(); render(); toast('欢迎回来，站长 🥔'); }
     if (form.id === 'password-form') {
       if (values.newPassword !== values.confirmPassword) throw new Error('两次输入的新密码不一致');
       await request('/api/password', { method: 'PUT', body: JSON.stringify(values) });
-      form.reset(); state.admin = false; state.friends = await request('/api/friends'); await requestModalClose(); render(); toast('密码已修改，请使用新密码重新登录');
+      form.reset(); state.admin = false; [state.friends, state.topics] = await Promise.all([request('/api/friends'), request('/api/topics')]); await requestModalClose(); render(); toast('密码已修改，请使用新密码重新登录');
     }
     if (form.id === 'post-form') { const editing = Boolean(form.dataset.id), previousPage = route(); const post = await request(editing ? `/api/posts/${form.dataset.id}` : '/api/posts', { method: editing ? 'PUT' : 'POST', body: JSON.stringify(values) }); if (editing) state.posts = state.posts.map(item => item.id === post.id ? post : item); else state.posts.unshift(post); await requestModalClose(); if (['study', 'work', 'articles'].includes(previousPage) && postPage(post) !== previousPage) location.hash = `${postPage(post)}?item=${encodeURIComponent(`post-${post.id}`)}`; else render(); if (post.type === 'update' && (route() !== 'work' || sectionModule('work') !== 'updates')) location.hash = '#work?module=updates'; toast(post.type === 'update' ? (editing ? '更新日志已修改' : '更新日志已发布') : editing ? '动态已更新' : '动态发布成功'); }
     if (form.id === 'study-plan-form') {
@@ -2499,7 +2507,7 @@ document.addEventListener('submit', async event => {
       window.BlogWriter?.completed(form);
       if (topic) topic.replies.push(reply);
       const latestDraft = topicDrafts.get(topicId);
-      if (!latestDraft || latestDraft.content === values.content) topicDrafts.set(topicId, { author: values.author, content: '' });
+      if (!latestDraft || latestDraft.content === values.content) topicDrafts.set(topicId, { author: values.author, email: '', content: '' });
       const conversationOpen = modal.open && activeTopicId === topicId;
       const selectedTopic = activeTopicId;
       if (route() === 'talk') app.innerHTML = talk();

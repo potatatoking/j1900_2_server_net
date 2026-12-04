@@ -64,10 +64,14 @@ test('draft privacy, conflict handling, safe documents, visitor rich replies and
   assert.equal((await call('/api/posts')).body.find(p=>p.id===post.id).title,draft.title);
   const edited=await call('/api/drafts/edit/publish','POST',{revision:saved.body.revision},cookie);
   assert.equal(edited.body.createdAt,post.createdAt);assert.equal(edited.body.title,'Unpublished change');
-  const topic=await call('/api/topics','POST',{author:'Visitor',title:'Rich topic',content:'Hello',document:[{type:'p',children:[{type:'text',text:'Hello'}]},{type:'img',src:image.body.url}],attachments:[docId],sourceUrl:'https://example.com'});
+  assert.equal((await call('/api/topics','POST',{author:'Visitor',title:'Invalid email',content:'Hello',email:'broken'})).status,400);
+  const topic=await call('/api/topics','POST',{author:'Visitor',title:'Rich topic',email:'topic@example.com',content:'Hello',document:[{type:'p',children:[{type:'text',text:'Hello'}]},{type:'img',src:image.body.url}],attachments:[docId],sourceUrl:'https://example.com'});
   assert.equal(topic.status,201);assert.equal(topic.body.document[1].type,'img');
-  const reply=await call(`/api/topics/${topic.body.id}/replies`,'POST',{author:'Visitor',content:'',document:[{type:'img',src:image.body.url}],attachments:[docId]});
+  assert.equal(topic.body.email,undefined);
+  const reply=await call(`/api/topics/${topic.body.id}/replies`,'POST',{author:'Visitor',email:'reply@example.com',content:'',document:[{type:'img',src:image.body.url}],attachments:[docId]});
   assert.equal(reply.status,201);assert.equal(reply.body.attachments[0],docId);
+  assert.equal(reply.body.email,undefined);
+  assert.equal((await call('/api/topics?contacts=1')).status,401);
   await call('/api/drafts/persist','PUT',{type:'life',title:'',content:'Unfinished'},cookie);
   const scopes = {
     learning: {type:'study', section:'learning'},
@@ -91,7 +95,13 @@ test('draft privacy, conflict handling, safe documents, visitor rich replies and
   await stop();await start();
   login=await call('/api/login','POST',{password:'writing-test-only'});cookie=login.cookie.split(';')[0];
   assert.equal((await call('/api/drafts','GET',undefined,cookie)).body.find(d=>d.id==='persist').content,'Unfinished');
-  assert.equal((await call('/api/topics')).body.find(d=>d.id===topic.body.id).replies[0].document[0].type,'img');
+  const publicMessage=(await call('/api/topics')).body.find(d=>d.id===topic.body.id);
+  assert.equal(publicMessage.replies[0].document[0].type,'img');
+  assert.equal(publicMessage.email,undefined);
+  assert.equal(publicMessage.replies[0].email,undefined);
+  const privateMessage=(await call('/api/topics?contacts=1','GET',undefined,cookie)).body.find(d=>d.id===topic.body.id);
+  assert.equal(privateMessage.email,'topic@example.com');
+  assert.equal(privateMessage.replies[0].email,'reply@example.com');
   assert.equal((await fetch(base+'/api/documents/'+docId)).status,200);
 });
 

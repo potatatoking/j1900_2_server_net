@@ -294,6 +294,20 @@ async function commentFields(input) {
   if (value.content.length > 10000) throw new Error('留言正文最多 1 万字');
   return {content:value.content, document:value.document, attachments:value.attachments, sourceUrl:value.sourceUrl};
 }
+function commentEmail(value) {
+  if (value === undefined || value === null || value === '') return {};
+  if (typeof value !== 'string') throw new Error('请填写有效的邮箱地址');
+  const email = value.trim();
+  if (!email) return {};
+  if (email.length > 254 || !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(email)) throw new Error('请填写有效的邮箱地址');
+  return { email };
+}
+function publicComment({ email, ...comment }) {
+  return comment;
+}
+function publicTopic(topic) {
+  return { ...publicComment(topic), replies: topic.replies.map(publicComment) };
+}
 function draftScope(draft) {
   if (draft.type !== 'study') return draft.type;
   if (draft.section === 'work') return 'work';
@@ -860,14 +874,19 @@ async function api(req, res, url) {
     await save(); return json(res, 200, { ok: true });
   }
   if (route === '/api/topics') {
-    if (req.method === 'GET') return json(res, 200, db.topics.slice().sort((a,b) => b.createdAt.localeCompare(a.createdAt)));
+    if (req.method === 'GET') {
+      const contacts = url.searchParams.get('contacts') === '1';
+      if (contacts && !requireAdmin(req, res)) return;
+      const topics = db.topics.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      return json(res, 200, contacts ? topics : topics.map(publicTopic));
+    }
     if (req.method === 'POST') {
       const input = await body(req, 2000000);
-      const rich = await commentFields(input);
+      const contact = commentEmail(input.email), rich = await commentFields(input);
       const author = clean(input.author, 30), title = clean(input.title, 100), content = clean(input.content, 2000);
       if (!author || !title || (!content && !canPublish({...rich,title,images:[],attachments:rich.attachments || []}))) return json(res, 400, { error: '请填写昵称、标题和内容' });
-      const topic = { id: crypto.randomUUID(), author, title, content, ...rich, createdAt: new Date().toISOString(), replies: [] };
-      db.topics.push(topic); await save(); return json(res, 201, topic);
+      const topic = { id: crypto.randomUUID(), author, title, content, ...rich, ...contact, createdAt: new Date().toISOString(), replies: [] };
+      db.topics.push(topic); await save(); return json(res, 201, publicTopic(topic));
     }
   }
   const topicId = route.match(/^\/api\/topics\/([\w-]+)$/)?.[1];
@@ -891,10 +910,10 @@ async function api(req, res, url) {
     const topic = db.topics.find(t => t.id === replyId);
     if (!topic) return json(res, 404, { error: '话题不存在' });
     const input = await body(req, 2000000), author = clean(input.author, 30), content = clean(input.content, 1000);
-    const rich = await commentFields(input);
+    const contact = commentEmail(input.email), rich = await commentFields(input);
     if (!author || (!content && !canPublish({...rich,title:'留言',images:[],attachments:rich.attachments || []}))) return json(res, 400, { error: '请填写昵称和回复' });
-    const reply = { id: crypto.randomUUID(), author, content, ...rich, createdAt: new Date().toISOString() };
-    topic.replies.push(reply); await save(); return json(res, 201, reply);
+    const reply = { id: crypto.randomUUID(), author, content, ...rich, ...contact, createdAt: new Date().toISOString() };
+    topic.replies.push(reply); await save(); return json(res, 201, publicComment(reply));
   }
   return json(res, 404, { error: '页面不存在' });
 }
