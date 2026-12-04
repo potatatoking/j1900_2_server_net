@@ -10,11 +10,46 @@ function projectModal(id) {
   const item = (state.projects || []).find(project => project.id === id);
   if (!item) return;
   const label = item.status === 'completed' ? '已完成' : '进行中';
-  openModal(`<div class="project-detail"><span class="study-kicker">${label}</span><h2>${esc(item.title)}</h2><p class="project-description">${esc(item.description || '这个项目的故事，等下一次慢慢补充。')}</p>${item.url ? `<a class="project-external" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">打开项目 <span aria-hidden="true">↗</span></a>` : ''}${state.admin ? `<div class="project-detail-actions"><button class="quiet-button" type="button" data-action="edit-project" data-id="${esc(id)}">编辑项目</button><button class="quiet-button" type="button" data-action="toggle-project" data-id="${esc(id)}">${item.status === 'active' ? '标记为已完成 ✓' : '移回进行中 ↻'}</button><button class="quiet-button" type="button" data-action="delete-project" data-id="${esc(id)}">删除项目</button></div>` : ''}</div>`);
+  const sections = [
+    ['description', '项目简介', item.description],
+    ['stack', '技术栈', item.techStack],
+    ['learning', '学到了什么', item.learnings]
+  ];
+  openModal(`<article class="project-detail" aria-labelledby="project-detail-title">
+    <header class="project-detail-header">
+      <span class="project-status project-status-${item.status === 'completed' ? 'completed' : 'active'}">${label}</span>
+      <h2 id="project-detail-title">${esc(item.title)}</h2>
+      ${item.url ? `<a class="project-external" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">打开项目 <span aria-hidden="true">↗</span></a>` : ''}
+    </header>
+    <div class="project-detail-sections">
+      ${sections.map(([key, heading, value]) => `<section class="project-detail-section project-detail-${key}"><h3>${heading}</h3>${value ? `<p class="project-description">${esc(value)}</p>` : '<p class="project-section-empty">暂未填写</p>'}</section>`).join('')}
+    </div>
+    ${state.admin ? `<footer class="project-detail-actions"><button class="quiet-button" type="button" data-action="edit-project" data-id="${esc(id)}">编辑项目</button><button class="quiet-button" type="button" data-action="toggle-project" data-id="${esc(id)}">${item.status === 'active' ? '标记为已完成 ✓' : '移回进行中 ↻'}</button><button class="quiet-button" type="button" data-action="delete-project" data-id="${esc(id)}">删除项目</button></footer>` : ''}
+  </article>`);
+  document.querySelector('#modal')?.setAttribute?.('aria-labelledby', 'project-detail-title');
 }
 function projectEditor(item = null, status = 'active') {
   if (!state.admin) return;
-  openModal(`<h2>${item ? '编辑项目' : '添加项目'}</h2><p>填写项目名称与状态，简介和链接可以稍后补充。</p><form id="project-form" ${item ? `data-id="${esc(item.id)}"` : ''}><label for="project-title">项目名称</label><input class="field" id="project-title" name="title" maxlength="60" value="${esc(item?.title)}" required><label for="project-status">项目状态</label><select class="field" id="project-status" name="status"><option value="active" ${(item?.status || status) === 'active' ? 'selected' : ''}>进行中</option><option value="completed" ${(item?.status || status) === 'completed' ? 'selected' : ''}>已完成</option></select><label for="project-description">项目简介（可选）</label><textarea class="field" id="project-description" name="description">${esc(item?.description)}</textarea><label for="project-url">项目链接（可选）</label><input class="field" id="project-url" name="url" type="url" maxlength="1000" value="${esc(item?.url)}" placeholder="https://"><p class="form-error" role="alert"></p><button class="btn" type="submit">保存项目</button></form>`);
+  openModal(`<h2>${item ? '编辑项目' : '添加项目'}</h2>
+    <form id="project-form" ${item ? `data-id="${esc(item.id)}"` : ''}>
+      <label for="project-title">项目名称</label>
+      <input class="field" id="project-title" name="title" maxlength="60" value="${esc(item?.title)}" required>
+      <label for="project-status">项目状态</label>
+      <select class="field" id="project-status" name="status">
+        <option value="active" ${(item?.status || status) === 'active' ? 'selected' : ''}>进行中</option>
+        <option value="completed" ${(item?.status || status) === 'completed' ? 'selected' : ''}>已完成</option>
+      </select>
+      <label for="project-description">项目简介（可选）</label>
+      <textarea class="field" id="project-description" name="description">${esc(item?.description)}</textarea>
+      <label for="project-tech-stack">技术栈（可选）</label>
+      <textarea class="field" id="project-tech-stack" name="techStack" rows="3" maxlength="2000">${esc(item?.techStack)}</textarea>
+      <label for="project-learnings">学到了什么（可选）</label>
+      <textarea class="field" id="project-learnings" name="learnings" rows="4" maxlength="10000">${esc(item?.learnings)}</textarea>
+      <label for="project-url">项目链接（可选）</label>
+      <input class="field" id="project-url" name="url" type="url" maxlength="1000" value="${esc(item?.url)}" placeholder="https://">
+      <p class="form-error" role="alert"></p>
+      <button class="btn" type="submit">保存项目</button>
+    </form>`);
   document.querySelector('#project-title')?.focus();
 }
 function focusProject(id = '') {
@@ -39,7 +74,7 @@ document.addEventListener('click', async event => {
     }
     if (action === 'toggle-project') {
       button.disabled = true;
-      const updated = await request(`/api/projects/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ ...item, status: item.status === 'active' ? 'completed' : 'active' }) });
+      const updated = await request(`/api/projects/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ status: item.status === 'active' ? 'completed' : 'active' }) });
       state.projects = state.projects.map(project => project.id === id ? updated : project);
       await requestModalClose(); render(); focusProject(id); toast(updated.status === 'completed' ? '已收录到完成的项目' : '已移回进行中的项目');
     }

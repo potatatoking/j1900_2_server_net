@@ -46,25 +46,35 @@ test('project management requires admin, separates statuses and survives restart
   assert.equal(created.data.status, 'active');
   assert.equal(created.data.url, sample.url);
   assert.equal(created.data.description, longDescription);
+  assert.equal(created.data.techStack, undefined);
+  assert.equal(created.data.learnings, undefined);
   const endpoint = `/api/projects/${created.data.id}`;
   for (const fields of [{ title: '' }, { status: 'invalid' }, { url: 'javascript:alert(1)' }, { url: 'https://name:secret@example.com' }]) {
     assert.equal((await call(endpoint, 'PUT', { ...sample, ...fields }, cookie)).status, 400);
   }
   assert.equal((await call('/api/projects')).data[0].status, 'active');
   const editedDescription = longDescription + '\n继续补充的项目介绍';
-  const edited = await call(endpoint, 'PUT', { ...sample, description: editedDescription, title: '完成的成果', status: 'completed', url: '' }, cookie);
+  const techStack = 'JavaScript\nNode.js';
+  const learnings = '写出可重复运行的测试\n保留换行';
+  const edited = await call(endpoint, 'PUT', { ...sample, description: editedDescription, title: '完成的成果', status: 'completed', url: '', techStack, learnings }, cookie);
   assert.equal(edited.status, 200);
   assert.equal(edited.data.status, 'completed');
   assert.equal(edited.data.createdAt, created.data.createdAt);
   assert.equal(edited.data.description, editedDescription);
+  assert.equal(edited.data.techStack, techStack);
+  assert.equal(edited.data.learnings, learnings);
   await stop(); await start();
   assert.equal((await call('/api/projects')).data[0].title, '完成的成果');
   assert.equal((await call('/api/projects')).data[0].description, editedDescription);
   assert.deepEqual((await call('/api/posts')).data, before);
   assert.equal((await call(endpoint, 'DELETE', undefined, cookie)).status, 401);
   const fresh = (await call('/api/login', 'POST', { password: 'projects-test-password' })).cookie;
-  assert.equal((await call(endpoint, 'PUT', { ...sample, status: 'active' }, fresh)).status, 200);
-  assert.equal((await call('/api/projects')).data[0].status, 'active');
+  const statusChange = await call(endpoint, 'PUT', { status: 'active' }, fresh);
+  assert.equal(statusChange.status, 200);
+  assert.equal(statusChange.data.status, 'active');
+  assert.equal(statusChange.data.description, editedDescription);
+  assert.equal(statusChange.data.techStack, techStack);
+  assert.equal(statusChange.data.learnings, learnings);
   assert.equal((await call(endpoint, 'DELETE', undefined, fresh)).status, 200);
   assert.deepEqual((await call('/api/projects')).data, []);
 });

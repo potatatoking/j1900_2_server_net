@@ -464,12 +464,21 @@ async function resolveBookCover(input, currentCover = '') {
 function duplicateFriend(url, except = '') {
   return db.friends.some(item => item.id !== except && item.url.replace(/\/$/, '') === url.replace(/\/$/, ''));
 }
-function projectFields(input) {
-  const title = clean(input.title, 60), description = String(input.description ?? '').trim();
+function projectFields(input, previous = {}) {
+  const title = input.title === undefined ? previous.title : clean(input.title, 60);
+  const description = input.description === undefined ? previous.description ?? '' : String(input.description ?? '').trim();
+  const status = input.status ?? previous.status;
   if (!title) throw new Error('请填写项目名称');
-  if (!['active', 'completed'].includes(input.status)) throw new Error('请选择进行中或已完成');
-  const url = friendUrl(input.url, true);
-  return { title, description, status: input.status, url: url ? url + new URL(String(input.url).trim()).hash : '' };
+  if (!['active', 'completed'].includes(status)) throw new Error('请选择进行中或已完成');
+  let url = previous.url ?? '';
+  if (input.url !== undefined) {
+    const base = friendUrl(input.url, true);
+    url = base ? base + new URL(String(input.url).trim()).hash : '';
+  }
+  const fields = { title, description, status, url };
+  if (input.techStack !== undefined) fields.techStack = String(input.techStack ?? '').trim().slice(0, 2000);
+  if (input.learnings !== undefined) fields.learnings = String(input.learnings ?? '').trim().slice(0, 10000);
+  return fields;
 }
 function studyPlanFields(input, currentOrder) {
   const title = clean(input.title, 80);
@@ -537,10 +546,11 @@ async function api(req, res, url) {
   const projectId = route.match(/^\/api\/projects\/([\w-]+)$/)?.[1];
   if (projectId) {
     if (!requireAdmin(req, res)) return;
+    const input = req.method === 'PUT' ? await body(req, Infinity) : null;
     const project = db.projects.find(item => item.id === projectId);
     if (!project) return json(res, 404, { error: '项目不存在' });
     if (req.method === 'PUT') {
-      const fields = projectFields(await body(req, Infinity));
+      const fields = projectFields(input, project);
       Object.assign(project, fields, { updatedAt: new Date().toISOString() });
       await save(); return json(res, 200, project);
     }
