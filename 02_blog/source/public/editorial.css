@@ -523,42 +523,15 @@ body:not(.is-entry) .page-life .life-entry{padding:0 0 23px;border:0;border-bott
 .topic-composing-entering #topic-form{animation:conversation-content-in 300ms 90ms ease-out both}
 @media(prefers-reduced-motion:reduce){.topic-composing-entering #topic-form{animation:none}}
 
-/* 关于我以个人资料为主体，寄语作为页边点缀。 */
-.page-about .about-layout{grid-template-columns:minmax(0,1fr) 190px;gap:28px;align-items:start}
-.page-about .profile-card{min-width:0;position:relative;padding:46px 34px 34px;text-align:left}
-.page-about .profile-identity{display:flex;align-items:center;gap:24px;margin:9px 0 24px}
-.page-about .avatar{flex-shrink:0;width:90px;height:90px;margin:0;font-size:43px}
-.page-about .profile-identity h2{font:500 34px/1.4 var(--font-serif);margin:0}
-.page-about .profile-identity .handle{margin:4px 0 8px;font-size:12px}
-.page-about .profile-identity p{margin:0;line-height:1.8}
-.page-about .profile-bio{padding:20px 0 2px;border-top:1px solid #dfcfd7}
-.page-about .profile-bio .journal-kicker{font-size:9px;color:#ad8599}
-.page-about .profile-bio p{font-size:14px;line-height:2;white-space:pre-wrap;color:#806471;margin:12px 0}
-.page-about .profile-card .meta{font-size:13px;gap:18px}
-.page-about .profile-card .meta>div>span:first-child{width:84px}
-.page-about .profile-card .meta>.profile-education>span{width:auto}
-.page-about .education-timeline{margin-top:20px;padding-left:22px}
-.page-about .education-timeline>div{margin-bottom:23px}
-.page-about .education-timeline>div::before{left:-26px}
-.page-about .education-timeline dd{font-size:14px}
-.page-about .profile-hobbies{border-top:1px solid #dfcfd7;padding-top:24px}
-.page-about .hobby-cell{padding:20px;min-height:140px}
-.page-about .hobby-cell strong{font-size:21px}
-.page-about .profile-card .hobby-cell p{font-size:12px;line-height:1.9}
-.page-about .about-content{min-width:0;position:sticky;top:30px;padding:0 12px 12px;background:#fcf8f5;border:1px solid #dfd0d8;border-radius:12px;box-shadow:0 6px 18px #7557680a;overflow:hidden}
-.page-about .about-content::before{display:none}
-.page-about .about-content>.eyebrow{display:flex;align-items:center;gap:9px;font-size:8px;letter-spacing:.1em;color:#a18a97;margin:0 -12px;padding:10px 12px;background:#f0e7ec;border-bottom:1px solid #e4d6de}
-.page-about .about-content>.eyebrow::before{content:'';width:5px;height:5px;border-radius:50%;background:#bf91a6;box-shadow:8px 0 #d7bdc9,16px 0 #e0ced7;margin-right:16px;flex-shrink:0}
-.page-about .about-content>h2{font:400 13px/1.6 var(--font-serif);color:#9c7e8e;margin:12px 0 0;text-align:center}
-.page-about .saber-scene{margin-top:10px;padding-top:0}
-.page-about .saber-frame{padding:12px 10px;font-size:11px;line-height:1.85;box-shadow:2px 3px 0 #e7d6dd}
-.page-about .saber-frame-label{display:none}
-.page-about .saber-quote-translation,.page-about .saber-quote-source{font-size:10px}
-.page-about .saber-character{width:105px;margin-top:-14px}
-.page-about .saber-hint{font-size:9px;line-height:1.6;margin-top:8px}
-@media(max-width:760px){.page-about .about-layout{grid-template-columns:minmax(0,1fr);gap:30px}.page-about .about-content{position:static;max-width:220px;width:100%;margin:0 auto;text-align:center;padding:0 12px 12px;box-sizing:border-box}.page-about .profile-card{padding:44px 24px 24px}.page-about .profile-identity{gap:18px}.page-about .profile-identity h2{font-size:30px}}
-@media(max-width:400px){.page-about .profile-identity{align-items:flex-start;gap:14px}.page-about .avatar{width:70px;height:70px;font-size:34px}.page-about .profile-card{padding-left:18px;padding-right:18px}.page-about .hobby-cell{padding:14px}}
-
+.page-about .profile-card .meta .about-project-entry {
+  width: auto;
+  color: #77546d;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  overflow-wrap: anywhere;
+}
+.about-project-entry i { margin-left: 4px; font-style: normal; }
+.about-project-entry:focus-visible { outline: 2px solid #a47b96; outline-offset: 3px; }
 
 /* 寄语放在资料与搜索之间，像一张柔软的不规则纸笺。 */
 .page-about .about-layout{display:block}
@@ -1265,63 +1238,39 @@ body:not(.is-entry) .header-shortcuts { display: none; }
   gap: 16px;
 }
 .work-window-card {
-  border: 1px solid #cbbab0;
-  border-radius: 12px 12px 4px 4px;
-  background: linear-gradient(180deg, #fffcf9 0%, #f5ece6 100%);
-  box-shadow: inset 0 0 0 4px #fdfaf7, inset 0 0 0 5px #e6dad2, 0 8px 18px #7b5d4e0d;
-  padding: 18px 20px 20px;
-  justify-content: flex-start;
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  gap: 5px 13px;
+  align-content: center;
+  min-height: 89px;
+  padding: 14px;
+  border-radius: 10px;
+  border-color: #ddcbd6;
+  background: linear-gradient(130deg, #fbf5f3, #f4ebf2);
 }
-.work-window-card::before {
-  display: none;
-}
+.work-window-card::before { display: none; }
 .work-window-sash {
   position: relative;
-  display: block;
-  height: 104px;
-  margin: 0 0 10px;
+  grid-row: 1 / 3;
+  align-self: center;
+  width: 50px;
+  height: 52px;
+  border: 3px solid #a78699;
+  border-radius: 28px 28px 5px 5px;
+  background: radial-gradient(circle at 33% 31%, #fffaef 0 9%, transparent 10%),
+    linear-gradient(156deg, #d8deec 43%, #d7b6cb 44% 68%, #bca4c2 69%);
+  box-shadow: 0 3px 0 -1px #b899aa, inset 0 0 0 1px #fff7f4;
   overflow: hidden;
-  border: 6px solid #a47261;
-  border-radius: 65% 65% 5px 5px / 38% 38% 5px 5px;
-  box-shadow: 0 4px 0 #c59d8a, 0 7px 0 -2px #835846, inset 0 0 0 2px #fff1d9;
-  background:
-    radial-gradient(ellipse at 24% 23%, #fff8e8 0 7%, transparent 8%),
-    radial-gradient(ellipse at 73% 79%, #adbfaf 0 15%, transparent 16%),
-    radial-gradient(ellipse at 31% 90%, #b3c6b6 0 27%, transparent 28%),
-    linear-gradient(170deg, #b6d4dc, #e4ebe2 58%, #cfd7bb 59%);
 }
-.work-window-sash i {
-  position: absolute;
-  left: 50%;
-  top: 0;
-  bottom: 0;
-  width: 6px;
-  transform: translateX(-50%);
-  background: #a47261;
-  border-inline: 1px solid #e5c2a4;
-}
-.work-window-sash::after {
-  content: '';
-  position: absolute;
-  inset: 53% 0 auto;
-  height: 5px;
-  border-block: 1px solid #e5c2a4;
-  background: #a47261;
-}
-.work-window-sash::before {
-  content: '';
-  position: absolute;
-  inset: 12px 18% 10px auto;
-  width: 18%;
-  border-radius: 999px;
-  background: linear-gradient(105deg, transparent, #fffaf47d 38%, transparent 65%);
-  transform: skewX(-22deg);
-}
+.work-window-sash i,
+.work-window-sash::after { position: absolute; background: #a78699; }
+.work-window-sash i { inset: 0 calc(50% - 1px); width: 2px; }
+.work-window-sash::after { content: ''; inset: 52% 0 auto; height: 2px; }
 @media (hover: hover) {
   .work-window-card:hover {
-    background: linear-gradient(180deg, #ffffff 0%, #efe3dc 100%);
-    border-color: #ab8f81;
-    box-shadow: inset 0 0 0 4px #fffcf9, inset 0 0 0 5px #d7c3b8, 0 12px 24px #7b5d4e16;
+    border-color: #ac879f;
+    background: #f3e7ef;
   }
 }
 
@@ -1498,8 +1447,8 @@ body:not(.is-entry) .header-shortcuts { display: none; }
 }
 .transition-window-frame {
   position: fixed;
-  border: 7px solid #a47261;
-  background: radial-gradient(ellipse at 22% 23%, #fff8e8 0 6%, transparent 7%), linear-gradient(#b6d4dc, #e4ebe2 66%, #c3cfb1 67%);
+  border: 6px solid #a78699;
+  background: radial-gradient(ellipse at 22% 23%, #fff8e8 0 6%, transparent 7%), linear-gradient(#d8deec, #ecd4e3 66%, #c1abc8 67%);
   box-shadow: inset 0 0 0 3px #ffeed3, 0 18px 40px #6d524626;
   display: grid;
   place-items: center;
@@ -1508,8 +1457,8 @@ body:not(.is-entry) .header-shortcuts { display: none; }
   position: absolute;
   inset: 14px;
   border: 1px solid #fff0d8;
-  background: linear-gradient(90deg, transparent calc(50% - 3px), #a47261 0 calc(50% + 3px), transparent 0),
-    linear-gradient(transparent calc(54% - 3px), #a47261 0 calc(54% + 3px), transparent 0);
+  background: linear-gradient(90deg, transparent calc(50% - 3px), #a78699 0 calc(50% + 3px), transparent 0),
+    linear-gradient(transparent calc(54% - 3px), #a78699 0 calc(54% + 3px), transparent 0);
   pointer-events: none;
 }
 .transition-window-label {
@@ -1780,10 +1729,7 @@ body:not(.is-entry) .header-shortcuts { display: none; }
     padding: 20px 16px 22px;
     border-radius: 20px;
   }
-  .work-window-sash {
-    height: 78px;
-  }
-  .work-window-card,
+  .work-window-card { min-height: 76px; padding: 11px 13px; }
   .study-plane-card {
     min-height: 82px;
     padding: 15px 16px;

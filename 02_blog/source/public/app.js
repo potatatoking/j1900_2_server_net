@@ -51,7 +51,10 @@ function searchItems() {
     for (const reply of topic.replies) items.push({ page: 'talk', id: `topic-${topic.id}`, category: '留言回复', title: `${reply.author} 回复了「${topic.title}」`, detail: reply.content, words: [reply.author, reply.content, topic.title, date(reply.createdAt)].join(' ') });
   }
   for (const friend of state.friends.filter(item => item.status === 'published')) items.push({ page: 'friends', id: `friend-${friend.id}`, category: '友链花园', title: friend.name, detail: friend.description, words: [friend.name, friend.description, friend.url].join(' ') });
-  for (const project of state.projects || []) items.push({ page: 'work', id: `project-${project.id}`, category: project.status === 'completed' ? '已完成的项目' : '进行中的项目', title: project.title, detail: project.description || project.techStack || project.learnings || '', words: [project.title, project.description, project.techStack, project.learnings, project.url, project.status === 'completed' ? '已完成' : '进行中'].join(' ') });
+  for (const project of state.projects || []) {
+    const sections = (project.sections || []).flatMap(section => [section.title, section.content]);
+    items.push({ page: 'work', id: `project-${project.id}`, category: project.status === 'completed' ? '已完成的项目' : '进行中的项目', title: project.title, detail: project.description || project.techStack || project.learnings || sections.find(Boolean) || '', words: [project.title, project.description, project.techStack, project.learnings, project.url, ...sections, project.status === 'completed' ? '已完成' : '进行中'].join(' ') });
+  }
   for (const problem of state.activity?.luogu?.solved || []) items.push({ page: 'study', id: `solved-${problem.pid}`, category: '洛谷已解题', title: `${problem.pid} · ${problem.title}`, detail: problem.date || '日期待补', words: [problem.pid, problem.title, problem.date].join(' ') });
   for (const problem of state.activity?.leetcode?.solved || []) items.push({ page: 'study', id: `leetcode-${problem.pid}`, category: '力扣已解题', title: problem.title, detail: problem.date, words: [problem.pid, problem.title, problem.date, '力扣'].join(' ') });
   for (const day of state.activity?.github?.daily || []) items.push({ page: 'work', id: `commit-${day.date}`, category: 'GitHub 提交', title: `${day.date} · ${day.total} 次提交`, detail: `公开 ${day.public} 次 · 私密 ${day.private} 次`, words: [day.date, 'GitHub 提交', `公开 ${day.public}`, `私密 ${day.private}`].join(' ') });
@@ -105,9 +108,9 @@ function focusHashTarget() {
       const toggle = library?.querySelector('.library-toggle');
       if (toggle) { toggle.setAttribute('aria-expanded', 'true'); toggle.textContent = '收拢书页 ↗'; }
     }
-    if (route() === 'work' && id.startsWith('project-') && typeof projectModal === 'function') projectModal(id.slice(8));
+    if (id.startsWith('project-') || id === 'about-projects') target?.focus?.({ preventScroll: true });
     if (route() === 'talk' && id.startsWith('topic-')) topicConversation(id.slice(6));
-    target?.scrollIntoView({ block: id === 'home-chapters' ? 'start' : 'center', behavior: motionReduced() ? 'instant' : 'smooth' });
+    target?.scrollIntoView({ block: id === 'home-chapters' || id.startsWith('project-') ? 'start' : 'center', behavior: motionReduced() ? 'instant' : 'smooth' });
   });
 }
 let toastTimer;
@@ -686,6 +689,7 @@ function activeFanState() {
 let fanOpen = false;
 let fanSelection = 0;
 let fanPanelAnimation = null;
+let fanPanelVersion = 0;
 let fanPreviewAnimation = null;
 let fanNavigatePending = false;
 let fanDrag = null;
@@ -708,7 +712,7 @@ function syncFanNavigation() {
   if (adminMode) return;
   const root = document.querySelector('#fan-navigation');
   if (!root) return;
-  root.hidden = route() === 'home';
+  root.hidden = route() === 'home' || projectFromAbout();
   if (root.hidden) { fanScopeOverride = ''; closeFanNavigation(false, false); }
 }
 function fanPreviewContent(page) {
@@ -777,7 +781,8 @@ function selectFanPage(index, preview = true) {
   fanPreviewAnimation?.finished.catch(() => {});
 }
 function openFanNavigation(animate = true, focusTarget = '.fan-knob') {
-  if (adminMode || route() === 'home') return;
+  if (adminMode || route() === 'home' || projectFromAbout()) return;
+  ++fanPanelVersion;
   clearFanPreview();
   const root = document.querySelector('#fan-navigation');
   const panel = document.querySelector('#fan-panel');
@@ -810,9 +815,11 @@ function clearFanPreview() {
 function closeFanNavigation(animate = true, focus = true, keepPreview = false) {
   const root = document.querySelector('#fan-navigation');
   if (!root) return;
+  ++fanPanelVersion;
   const panel = root.querySelector('#fan-panel');
   const toggle = root.querySelector('#fan-toggle');
-  const start = !panel.hidden && fanPanelAnimation ? { opacity: getComputedStyle(panel).opacity, transform: getComputedStyle(panel).transform } : { opacity: 1, transform: 'scale(1) rotate(0)' };
+  const style = !panel.hidden && fanPanelAnimation && typeof getComputedStyle === 'function' ? getComputedStyle(panel) : null;
+  const start = style ? { opacity: style.opacity, transform: style.transform } : { opacity: 1, transform: 'scale(1) rotate(0)' };
   fanOpen = false;
   fanDrag = null;
   root.classList.remove('is-open');
@@ -828,6 +835,26 @@ function closeFanNavigation(animate = true, focus = true, keepPreview = false) {
     animation.finished.then(() => { if (fanPanelAnimation === animation) { panel.hidden = true; fanPanelAnimation = null; } }, () => {});
   } else panel.hidden = true;
   if (focus && !root.hidden) toggle.focus({ preventScroll: true });
+  return fanPanelAnimation;
+}
+async function switchFanScope(scope) {
+  if (!fanOpen) return;
+  const panel = document.querySelector('#fan-panel');
+  if (!panel.animate || motionReduced()) {
+    fanScopeOverride = scope;
+    openFanNavigation(false, '[data-fan-scope]');
+    return;
+  }
+  const previousHash = location.hash;
+  const fold = closeFanNavigation(true, false);
+  const version = fanPanelVersion;
+  if (fold) {
+    try { await fold.finished; }
+    catch { return; }
+  }
+  if (version !== fanPanelVersion || location.hash !== previousHash) return;
+  fanScopeOverride = scope;
+  openFanNavigation(true, '[data-fan-scope]');
 }
 function navigateFanSelection() {
   const fanState = activeFanState();
@@ -925,12 +952,9 @@ if (fanRoot) {
       return;
     }
     const scopeSwitch = event.target.closest('[data-fan-scope]');
-    if (scopeSwitch) {
-      fanScopeOverride = scopeSwitch.dataset.fanScope;
-      openFanNavigation(false, '[data-fan-scope]');
-      return;
-    }
+    if (scopeSwitch) return switchFanScope(scopeSwitch.dataset.fanScope);
     if (event.target.closest('#fan-toggle')) return fanOpen ? closeFanNavigation() : openFanNavigation();
+    if (!fanOpen) return;
     const item = event.target.closest('[data-fan-page]');
     if (item) { selectFanPage(activeFanState().items.findIndex(page => page.id === item.dataset.fanPage)); navigateFanSelection(); }
   });
@@ -1630,10 +1654,19 @@ function studyPage() {
   }
   return `<div class="container page page-study">${pageHead('LEARNING NOTES', '学习手记 📖', '把读到的、想到的，慢慢收进日子里。')}${renderSectionEntries('study')}${bottomSearch()}</div>`;
 }
+function projectFromAbout() {
+  return route() === 'work' && sectionModule('work') === 'projects'
+    && new URLSearchParams(location.hash.split('?')[1] || '').get('from') === 'about';
+}
 function workPage() {
   const active = sectionModule('work');
   if (active === 'projects') {
-    return `<div class="container page page-work page-module-standalone">${standaloneModuleHead('#work', '返回工作记录', 'WORK JOURNAL · PROJECTS', '项目记录', '记录正在推进的项目与已经完成的作品。', '', '#home?item=home-chapters', '返回目录')}${typeof renderProjects === 'function' ? renderProjects() : ''}</div>`;
+    const fromAbout = projectFromAbout();
+    return `<div class="container page page-work page-module-standalone page-projects">
+      ${moduleNavLinks(fromAbout ? '#about?item=about-projects' : '#work', fromAbout ? '返回关于我' : '返回工作记录')}
+      <h1 class="projects-title">个人项目</h1>
+      ${typeof renderProjects === 'function' ? renderProjects() : ''}
+    </div>`;
   }
   if (active === 'records') {
     return `<div class="container page page-work page-module-standalone">${standaloneModuleHead('#work', '返回工作记录', 'WORK JOURNAL · RECORDS', '工作记录', '日常工作笔记与 GitHub 代码提交记录。', '', '#home?item=home-chapters', '返回目录')}${studyLane('work', '工作内容', 'WORK', '📎', '把每个认真完成的瞬间，留在这里。')}</div>`;
@@ -1757,11 +1790,7 @@ function contactRows(profile) {
   return rows.filter(([, value]) => value).map(([label, value, href]) => `<div><span>${label}</span>${href ? `<a href="${esc(href)}"${/^https?:/.test(href) ? ' class="contact-external-link" target="_blank" rel="noopener noreferrer"' : ''}>${esc(value)}${/^https?:/.test(href) ? '<i aria-hidden="true">↗</i>' : ''}</a>` : esc(value)}</div>`).join('');
 }
 function aboutProjectsCard() {
-  const projects = state.projects || [];
-  const active = projects.filter(item => item.status === 'active');
-  const completed = projects.filter(item => item.status === 'completed');
-  const names = active.slice(0, 2).map(item => item.title).filter(Boolean).join(' · ');
-  return `<a class="about-project-entry" href="#work?module=projects"><span class="about-project-head"><span class="about-project-label">🗂️ 项目与作品</span><span class="about-project-arrow" aria-hidden="true">↗</span></span><strong class="about-project-title">项目记录</strong><span class="about-project-meta">${active.length} 项进行中 · ${completed.length} 项已完成${names ? ` · ${esc(names)}` : ''}</span></a>`;
+  return '<div class="about-project-row"><span>项目与作品</span><a class="about-project-entry" id="about-projects" href="#work?module=projects&from=about">查看个人项目 <i aria-hidden="true">↗</i></a></div>';
 }
 function about() {
   const p = state.profile;

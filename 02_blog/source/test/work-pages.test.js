@@ -135,14 +135,18 @@ test('project lists group by status, escape titles, expose admin actions only af
   assert.match(active, /&lt;script&gt;bad&lt;\/script&gt;/); assert.doesNotMatch(active, /<script>|已经完成|project-bubble|project-cloud|float-delay/); assert.match(active, /class="project-list"/); assert.match(active, /class="project-row"/);
   assert.match(complete, /已经完成/); assert.doesNotMatch(complete, /气泡简介/);
   assert.doesNotMatch(run('renderProjects()'), /data-action="new-project"/);
-  run("projectModal('one')"); assert.doesNotMatch(node.innerHTML, /data-action="edit-project"|data-action="toggle-project"/);
-  run("state.admin=true;projectModal('one')"); assert.match(node.innerHTML, /标记为已完成/);
-  run("projectModal('two')"); assert.match(node.innerHTML, /移回进行中/);
+  assert.doesNotMatch(active, /data-action="edit-project"|data-action="toggle-project"|技术栈|学到了什么|暂未填写/);
+  run("state.admin=true");
+  assert.match(run("projectGroup('active')"), /标记为已完成/);
+  assert.match(run("projectGroup('completed')"), /移回进行中/);
+  run("state.projects[0].sections=[{title:'自定义成果',content:'项目成果'},{field:'description'}];state.projects.push({id:'first',title:'优先展示',status:'active',displayOrder:1})");
+  assert.match(run("projectGroup('active')"), /优先展示[\s\S]*?自定义成果[\s\S]*?项目简介[\s\S]*?气泡简介/);
+  assert.match(run("searchResults('项目成果')"), /#work\?item=project-one/);
   assert.match(run("searchResults('气泡简介')"), /#work\?item=project-one/);
   run("projectEditor({id:'one',title:'项目',description:'长简介'.repeat(1000),status:'active'})");
   assert.doesNotMatch(node.innerHTML, /name="description" maxlength=/);
   assert.ok(node.innerHTML.includes('长简介'.repeat(1000)));
-  run('state.projects=[]'); assert.match(run('renderProjects()'), /还没有添加进行中的项目。/);
+  run('state.projects=[]'); assert.match(run('renderProjects()'), /还没有发布项目。/);
   assert.doesNotMatch(run('renderProjects()'), /class="project-row"/);
 });
 test('moving a post from work to learning saves its classification and opens the learning page', async () => {
@@ -317,12 +321,14 @@ test('about page renders project entry above education even when education is em
     state.profile = { ...previewData.profile, education: '', educationBachelor: '某大学' };
   `);
   const withEdu = run('about()');
-  assert.match(withEdu, /<a class="about-project-entry" href="#work\?module=projects">[\s\S]*?项目记录[\s\S]*?1 项进行中 · 1 项已完成/);
+  assert.match(withEdu, /class="about-project-entry" id="about-projects" href="#work\?module=projects&from=about">查看个人项目/);
   assert.ok(withEdu.indexOf('about-project-entry') < withEdu.indexOf('profile-education'));
   run("state.profile = { ...previewData.profile, education: '', educationBachelor: '' };");
   const withoutEdu = run('about()');
-  assert.match(withoutEdu, /<a class="about-project-entry" href="#work\?module=projects">/);
+  assert.match(withoutEdu, /href="#work\?module=projects&from=about"/);
   assert.doesNotMatch(withoutEdu, /profile-education/);
+  context.location.hash = '#work?module=projects&from=about';
+  assert.match(run('workPage()'), /href="#about\?item=about-projects">← 返回关于我/);
 
   run(`
     state.studyPlans = [

@@ -56,7 +56,8 @@ test('project management requires admin, separates statuses and survives restart
   const editedDescription = longDescription + '\n继续补充的项目介绍';
   const techStack = 'JavaScript\nNode.js';
   const learnings = '写出可重复运行的测试\n保留换行';
-  const edited = await call(endpoint, 'PUT', { ...sample, description: editedDescription, title: '完成的成果', status: 'completed', url: '', techStack, learnings }, cookie);
+  const sections = [{ field: 'techStack' }, { title: '成果', content: '已发布首版' }, { field: 'description' }];
+  const edited = await call(endpoint, 'PUT', { ...sample, description: editedDescription, title: '完成的成果', status: 'completed', url: '', techStack, learnings, sections, displayOrder: 2 }, cookie);
   assert.equal(edited.status, 200);
   assert.equal(edited.data.status, 'completed');
   assert.equal(edited.data.createdAt, created.data.createdAt);
@@ -75,6 +76,8 @@ test('project management requires admin, separates statuses and survives restart
   assert.equal(statusChange.data.description, editedDescription);
   assert.equal(statusChange.data.techStack, techStack);
   assert.equal(statusChange.data.learnings, learnings);
+  assert.deepEqual(statusChange.data.sections, sections);
+  assert.equal(statusChange.data.displayOrder, 2);
   assert.equal((await call(endpoint, 'DELETE', undefined, fresh)).status, 200);
   assert.deepEqual((await call('/api/projects')).data, []);
 });

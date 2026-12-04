@@ -478,6 +478,25 @@ function projectFields(input, previous = {}) {
   const fields = { title, description, status, url };
   if (input.techStack !== undefined) fields.techStack = String(input.techStack ?? '').trim().slice(0, 2000);
   if (input.learnings !== undefined) fields.learnings = String(input.learnings ?? '').trim().slice(0, 10000);
+  if (input.displayOrder !== undefined) {
+    const order = input.displayOrder === '' || input.displayOrder === null ? null : Number(input.displayOrder);
+    if (order !== null && (!Number.isInteger(order) || order < 1 || order > 9999)) throw new Error('列表顺序须为 1 到 9999 的整数');
+    fields.displayOrder = order;
+  }
+  if (input.sections !== undefined) {
+    if (!Array.isArray(input.sections) || input.sections.length > 30) throw new Error('最多添加 30 个项目分区');
+    const seen = new Set();
+    fields.sections = input.sections.map(section => {
+      if (section?.field) {
+        if (!['description', 'techStack', 'learnings'].includes(section.field) || seen.has(section.field)) throw new Error('项目分区无效或重复');
+        seen.add(section.field);
+        return { field: section.field };
+      }
+      const title = clean(section?.title, 40);
+      if (!title) throw new Error('请填写分区标题');
+      return { title, content: String(section?.content ?? '').trim().slice(0, 10000) };
+    });
+  }
   return fields;
 }
 function studyPlanFields(input, currentOrder) {
