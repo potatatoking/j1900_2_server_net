@@ -75,12 +75,19 @@ function renderActivityPanel(source, inPractice = false) {
 function practiceSwitchLabel(source) {
   return `切换到${activityLabels[otherPracticeSource(source)]}`;
 }
+function practiceAccountLinks() {
+  return `<div class="practice-account-links" role="group" aria-label="刷题平台登录">
+    <a class="btn secondary tiny" href="https://leetcode.cn/accounts/login/" target="_blank" rel="noopener noreferrer">登录力扣 <span aria-hidden="true">↗</span></a>
+    <a class="btn secondary tiny" href="https://www.luogu.com.cn/auth/login" target="_blank" rel="noopener noreferrer">登录洛谷 <span aria-hidden="true">↗</span></a>
+  </div>`;
+}
 function renderActivityPractice() {
   return `<section class="activity-panel activity-practice" data-activity-practice aria-labelledby="activity-practice-title">
     <div class="activity-practice-heading">
       <h3 id="activity-practice-title">刷题足迹</h3>
       <button type="button" data-activity-switch aria-controls="activity-practice-panel">${practiceSwitchLabel(practiceSource)}</button>
     </div>
+    ${state.admin ? practiceAccountLinks() : ''}
     <div class="activity-practice-stage" id="activity-practice-panel">
       ${renderActivityPanel(practiceSource, true)}
       <div class="activity-wave" aria-hidden="true"><div class="activity-wave-band">

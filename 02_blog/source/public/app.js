@@ -1896,7 +1896,7 @@ function openModal(html, options = {}) {
 }
 function closeModal() { modal.classList.remove('is-writing-focused'); stopModalExit(); stopConversationEntrance(); stopBookAnimations(); activeTopicId = ''; activeBookId = ''; modal.close(); modalContent.innerHTML = ''; }
 function loginForm() {
-  return `<form id="login-form"><label for="password">管理员密码</label><input class="field" type="password" id="password" name="password" required autocomplete="current-password" aria-describedby="login-error"><p id="login-error" role="alert" class="login-error" hidden></p><button class="btn" type="submit">进入管理后台</button></form>${!state.loginEnabled ? '<p class="status">请先在服务器设置 BLOG_ADMIN_PASSWORD。</p>' : ''}`;
+  return `<form id="login-form"><label for="password">管理员密码</label><input class="field" type="password" id="password" name="password" required autocomplete="current-password" aria-describedby="login-error"><p id="login-error" role="alert" class="login-error" hidden></p><button class="btn" type="submit">进入管理后台</button></form>${practiceAccountLinks()}${!state.loginEnabled ? '<p class="status">请先在服务器设置 BLOG_ADMIN_PASSWORD。</p>' : ''}`;
 }
 function adminModal() {
   if (!adminMode) return;
@@ -2440,7 +2440,14 @@ document.addEventListener('submit', async event => {
       if (state.admin || friend.status === 'published') state.friends = state.friends.filter(item => item.id !== friend.id).concat(friend);
       await requestModalClose(); render(); toast(friend.status === 'published' ? '友链已发布' : state.admin ? '友链已保存' : '申请已提交，等待站长审核');
     }
-    if (form.id === 'login-form') { const result = await request('/api/login', { method: 'POST', body: JSON.stringify(values) }); state.admin = result.admin; [state.friends, state.topics, state.activity] = await Promise.all([request('/api/friends?review=1'), request('/api/topics?contacts=1'), request('/api/activity').catch(() => state.activity)]); await requestModalClose(); render(); toast('欢迎回来，站长 🥔'); }
+    if (form.id === 'login-form') {
+      await request('/api/login', { method: 'POST', body: JSON.stringify(values) });
+      const session = await request('/api/session', { cache: 'no-store' });
+      if (!session.admin) throw new Error('密码已验证，但登录状态没有保存。请允许本站使用 Cookie 后重试。');
+      [state.friends, state.topics, state.activity] = await Promise.all([request('/api/friends?review=1'), request('/api/topics?contacts=1'), request('/api/activity').catch(() => state.activity)]);
+      state.admin = true;
+      await requestModalClose(); render(); toast('欢迎回来，站长 🥔');
+    }
     if (form.id === 'password-form') {
       if (values.newPassword !== values.confirmPassword) throw new Error('两次输入的新密码不一致');
       await request('/api/password', { method: 'PUT', body: JSON.stringify(values) });
