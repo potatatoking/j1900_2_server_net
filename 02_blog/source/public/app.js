@@ -283,12 +283,14 @@ async function runModuleTransition(commit, pending) {
   document.body.classList.add('module-stage-animating');
   try {
     if (pending.theme === 'window') {
-      layer.innerHTML = `<div class="transition-window-frame" aria-hidden="true"><span class="transition-window-sash"></span><span class="transition-window-label">${esc(pending.title)}</span></div>`;
+      layer.innerHTML = '<div class="transition-window-frame" aria-hidden="true"></div>';
       const frame = layer.querySelector('.transition-window-frame');
+      const clip = [cardRect.top, viewportW - cardRect.left - cardRect.width, viewportH - cardRect.top - cardRect.height, cardRect.left]
+        .map(edge => Math.max(0, edge) + 'px').join(' ');
       const enter = track(frame.animate([
-        { left: `${cardRect.left}px`, top: `${cardRect.top}px`, width: `${cardRect.width}px`, height: `${cardRect.height}px`, borderRadius: '10px', opacity: .94 },
-        { left: '0px', top: '0px', width: `${viewportW}px`, height: `${viewportH}px`, borderRadius: '0px', opacity: 1 }
-      ], { duration: 540, easing: 'cubic-bezier(.55, .04, .3, 1)', fill: 'forwards' }));
+        { clipPath: `inset(${clip} round 10px)`, opacity: .28 },
+        { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 }
+      ], { duration: 430, easing: 'cubic-bezier(.35, .08, .24, 1)', fill: 'forwards' }));
       await enter.finished;
     } else if (pending.theme === 'pond') {
       const cx = anchorRect.left + anchorRect.width / 2;
@@ -320,8 +322,8 @@ async function runModuleTransition(commit, pending) {
     commit({ preserveModuleTransition: true });
     committed = true;
     const view = app.firstElementChild;
-    const reveal = view?.animate ? track(view.animate([{ opacity: .38, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.22, 1, .36, 1)' })) : null;
-    const fadeOut = track(layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 365, easing: 'ease-out', fill: 'forwards' }));
+    const reveal = view?.animate ? track(view.animate([{ opacity: .38, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: pending.theme === 'window' ? 290 : 420, easing: 'cubic-bezier(.22, 1, .36, 1)' })) : null;
+    const fadeOut = track(layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pending.theme === 'window' ? 250 : 365, easing: 'ease-out', fill: 'forwards' }));
     await Promise.all([fadeOut.finished, reveal?.finished]);
   } catch {
     if (activeVersion === moduleTransitionVersion && pageVersion === paperVersion && !committed) commit();
@@ -1662,6 +1664,14 @@ function workPage() {
   const active = sectionModule('work');
   if (active === 'projects') {
     const fromAbout = projectFromAbout();
+    const id = new URLSearchParams(location.hash.split('?')[1] || '').get('item') || '';
+    if (id.startsWith('project-') && typeof projectEntry === 'function') {
+      const project = state.projects.find(item => `project-${item.id}` === id);
+      return `<div class="container page page-work page-module-standalone page-projects">
+        ${moduleNavLinks(projectDirectoryHref(), '返回个人项目', fromAbout ? '#about?item=about-projects' : '', fromAbout ? '返回关于我' : '')}
+        ${project ? projectEntry(project) : '<h1 class="projects-title">项目未找到</h1>'}
+      </div>`;
+    }
     return `<div class="container page page-work page-module-standalone page-projects">
       ${moduleNavLinks(fromAbout ? '#about?item=about-projects' : '#work', fromAbout ? '返回关于我' : '返回工作记录')}
       <h1 class="projects-title">个人项目</h1>
@@ -1790,7 +1800,7 @@ function contactRows(profile) {
   return rows.filter(([, value]) => value).map(([label, value, href]) => `<div><span>${label}</span>${href ? `<a href="${esc(href)}"${/^https?:/.test(href) ? ' class="contact-external-link" target="_blank" rel="noopener noreferrer"' : ''}>${esc(value)}${/^https?:/.test(href) ? '<i aria-hidden="true">↗</i>' : ''}</a>` : esc(value)}</div>`).join('');
 }
 function aboutProjectsCard() {
-  return '<div class="about-project-row"><span>项目与作品</span><a class="about-project-entry" id="about-projects" href="#work?module=projects&from=about">查看个人项目 <i aria-hidden="true">↗</i></a></div>';
+  return '<div><span>项目与作品</span><a class="about-project-entry contact-external-link" id="about-projects" href="#work?module=projects&from=about">查看个人项目 <i aria-hidden="true">↗</i></a></div>';
 }
 function about() {
   const p = state.profile;
@@ -2210,8 +2220,7 @@ app.addEventListener('click', event => {
       hash: moduleEntry.getAttribute('href'),
       theme: moduleEntry.dataset.moduleTheme,
       cardRect: moduleEntry.getBoundingClientRect?.() || null,
-      anchorRect: anchor.getBoundingClientRect?.() || null,
-      title: moduleEntry.querySelector('.section-entry-title')?.textContent || ''
+      anchorRect: anchor.getBoundingClientRect?.() || null
     };
   }
   const lifeFilter = event.target.closest('[data-life-year], [data-life-month]');

@@ -19,12 +19,16 @@ function projectEntry(item) {
   const sections = projectSections(item).filter(section => section.title && section.content?.trim());
   return `<article class="project-row" id="project-${id}" tabindex="-1" aria-labelledby="project-title-${id}">
     <header class="project-row-header">
-      <h3 id="project-title-${id}">${esc(item.title)}</h3>
+      <h1 id="project-title-${id}">${esc(item.title)}</h1>
       ${item.url ? `<a class="project-external" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">打开项目 <span aria-hidden="true">↗</span></a>` : ''}
     </header>
-    ${sections.map(({ title, content }) => `<section class="project-detail-section"><h4>${esc(title)}</h4><p class="project-description">${esc(content)}</p></section>`).join('')}
+    ${sections.map(({ title, content }) => `<section class="project-detail-section"><h2>${esc(title)}</h2><p class="project-description">${esc(content)}</p></section>`).join('')}
     ${state.admin ? `<footer class="project-detail-actions"><button class="quiet-button" type="button" data-action="edit-project" data-id="${id}">编辑项目</button><button class="quiet-button" type="button" data-action="toggle-project" data-id="${id}">${item.status === 'active' ? '标记为已完成 ✓' : '移回进行中 ↻'}</button><button class="quiet-button" type="button" data-action="delete-project" data-id="${id}">删除项目</button></footer>` : ''}
   </article>`;
+}
+
+function projectDirectoryHref() {
+  return `#work?module=projects${projectFromAbout() ? '&from=about' : ''}`;
 }
 
 function projectGroup(status) {
@@ -32,7 +36,8 @@ function projectGroup(status) {
     .sort((a, b) => (a.displayOrder ?? Infinity) - (b.displayOrder ?? Infinity) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || a.id.localeCompare(b.id));
   if (!projects.length) return '';
   const title = status === 'completed' ? '已完成' : '进行中';
-  return `<section class="project-group" aria-labelledby="projects-${status}-title"><h2 id="projects-${status}-title">${title}</h2><ul class="project-list">${projects.map(item => `<li>${projectEntry(item)}</li>`).join('')}</ul></section>`;
+  const directory = projectDirectoryHref();
+  return `<section class="project-group" aria-labelledby="projects-${status}-title"><h2 id="projects-${status}-title">${title}</h2><ul class="project-list">${projects.map(item => `<li><a class="project-directory-entry" href="${directory}&amp;item=project-${encodeURIComponent(item.id)}"><strong>${esc(item.title)}</strong><span aria-hidden="true">↗</span></a></li>`).join('')}</ul></section>`;
 }
 
 function renderProjects() {
@@ -118,7 +123,8 @@ document.addEventListener('click', async event => {
       if (!confirm('确定删除这个项目吗？')) return;
       await request(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE' });
       state.projects = state.projects.filter(project => project.id !== id);
-      render(); focusProject(); toast('项目已删除');
+      location.hash = projectDirectoryHref();
+      toast('项目已删除');
     }
     if (action === 'toggle-project') {
       button.disabled = true;
@@ -144,6 +150,13 @@ document.addEventListener('submit', async event => {
       : { title: row.querySelector('[data-section-title]').value, content: row.querySelector('[data-section-content]').value });
     const item = await request(id ? `/api/projects/${encodeURIComponent(id)}` : '/api/projects', { method: id ? 'PUT' : 'POST', body: JSON.stringify(values) });
     state.projects = (state.projects || []).filter(project => project.id !== item.id).concat(item);
-    await requestModalClose(); render(); focusProject(item.id); toast('项目已保存');
+    await requestModalClose();
+    if (id) {
+      render();
+      focusProject(item.id);
+    } else {
+      location.hash = `${projectDirectoryHref()}&item=project-${encodeURIComponent(item.id)}`;
+    }
+    toast('项目已保存');
   } catch (error) { form.querySelector('.form-error').textContent = error.message; button.disabled = false; }
 });

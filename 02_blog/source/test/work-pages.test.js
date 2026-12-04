@@ -81,9 +81,10 @@ test('legacy work hashes, direct paths, deep links and module overview links res
   context.location.pathname = '/study'; assert.equal(run('route()'), 'study');
   assert.equal(run("postPage(state.posts.find(p=>p.id==='job'))"), 'work');
   assert.equal(run("fanPages.find(p=>p.id==='work').title"), '工作记录');
+  run("state.projects=[{id:'one',title:'旧项目链接',description:'旧简介',status:'active'}]");
   context.location.hash = '#work?item=project-one';
-  assert.match(run('workPage()'), /class="work-projects"/);
-  assert.match(run('workPage()'), /href="#work">← 返回工作记录/);
+  assert.match(run('workPage()'), /旧项目链接[\s\S]*?旧简介/);
+  assert.match(run('workPage()'), /href="#work\?module=projects">← 返回个人项目/);
   for (const hash of ['#work?item=commit-2026-10-19', '#work?item=study-work', '#study?item=study-work']) {
     context.location.hash = hash;
     assert.match(run('workPage()'), /data-source="github"/);
@@ -129,18 +130,23 @@ test('legacy work hashes, direct paths, deep links and module overview links res
   assert.match(run('moodsPage()'), /href="#life">← 返回生活日记/);
 });
 test('project lists group by status, escape titles, expose admin actions only after login and appear in work search', async () => {
-  const { run, node } = await setup();
+  const { run, node, context } = await setup();
   run(`state.projects=[{id:'one',title:'<script>bad</script>',description:'气泡简介',status:'active',url:'https://example.com'},{id:'two',title:'已经完成',description:'完成简介',status:'completed',url:''}]`);
   const active = run("projectGroup('active')"), complete = run("projectGroup('completed')");
-  assert.match(active, /&lt;script&gt;bad&lt;\/script&gt;/); assert.doesNotMatch(active, /<script>|已经完成|project-bubble|project-cloud|float-delay/); assert.match(active, /class="project-list"/); assert.match(active, /class="project-row"/);
+  assert.match(active, /&lt;script&gt;bad&lt;\/script&gt;/); assert.doesNotMatch(active, /<script>|已经完成|气泡简介/); assert.match(active, /class="project-list"/); assert.match(active, /item=project-one/);
   assert.match(complete, /已经完成/); assert.doesNotMatch(complete, /气泡简介/);
   assert.doesNotMatch(run('renderProjects()'), /data-action="new-project"/);
   assert.doesNotMatch(active, /data-action="edit-project"|data-action="toggle-project"|技术栈|学到了什么|暂未填写/);
   run("state.admin=true");
-  assert.match(run("projectGroup('active')"), /标记为已完成/);
-  assert.match(run("projectGroup('completed')"), /移回进行中/);
+  assert.match(run("projectEntry(state.projects[0])"), /标记为已完成/);
+  assert.match(run("projectEntry(state.projects[1])"), /移回进行中/);
   run("state.projects[0].sections=[{title:'自定义成果',content:'项目成果'},{field:'description'}];state.projects.push({id:'first',title:'优先展示',status:'active',displayOrder:1})");
-  assert.match(run("projectGroup('active')"), /优先展示[\s\S]*?自定义成果[\s\S]*?项目简介[\s\S]*?气泡简介/);
+  assert.match(run("projectGroup('active')"), /优先展示[\s\S]*?bad/);
+  context.location.hash = '#work?module=projects&from=about&item=project-one';
+  const detail = run('workPage()');
+  assert.match(detail, /自定义成果[\s\S]*?项目简介[\s\S]*?气泡简介/);
+  assert.match(detail, /href="#work\?module=projects&from=about">← 返回个人项目/);
+  assert.doesNotMatch(detail, /完成简介|暂未填写|<script>/);
   assert.match(run("searchResults('项目成果')"), /#work\?item=project-one/);
   assert.match(run("searchResults('气泡简介')"), /#work\?item=project-one/);
   run("projectEditor({id:'one',title:'项目',description:'长简介'.repeat(1000),status:'active'})");
@@ -321,7 +327,7 @@ test('about page renders project entry above education even when education is em
     state.profile = { ...previewData.profile, education: '', educationBachelor: '某大学' };
   `);
   const withEdu = run('about()');
-  assert.match(withEdu, /class="about-project-entry" id="about-projects" href="#work\?module=projects&from=about">查看个人项目/);
+  assert.match(withEdu, /class="about-project-entry contact-external-link" id="about-projects" href="#work\?module=projects&from=about">查看个人项目/);
   assert.ok(withEdu.indexOf('about-project-entry') < withEdu.indexOf('profile-education'));
   run("state.profile = { ...previewData.profile, education: '', educationBachelor: '' };");
   const withoutEdu = run('about()');
