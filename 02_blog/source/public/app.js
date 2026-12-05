@@ -208,6 +208,12 @@ function route() {
 let renderedModuleKey = '';
 function render({ preserveModuleTransition = false } = {}) {
   if (!preserveModuleTransition) cancelModuleTransition();
+  const selectedPost = readingPost();
+  if (articleReader && selectedPost?.type === 'article' && (!adminMode || state.admin)) {
+    articleReader.refreshBackground = true;
+    openArticleReader(selectedPost);
+    return;
+  }
   syncFanNavigation();
   if (!state.profile) return;
   const page = route();
@@ -227,7 +233,6 @@ function render({ preserveModuleTransition = false } = {}) {
     document.title = `站长登录 | ${siteName}`;
     return;
   }
-  const selectedPost = readingPost();
   const personalArticle = selectedPost?.type === 'article';
   app.innerHTML = selectedPost && !personalArticle ? postReadingPage(selectedPost) : ({ home, life: () => postsPage('life'), study: () => postsPage('study'), work: workPage, articles: articlesPage, about, talk, friends: friendsPage, moods: moodsPage })[page]();
   if (['study', 'work'].includes(page) && typeof positionActivityMaps === 'function') positionActivityMaps();
@@ -421,9 +426,9 @@ function changePage(event) {
   const article = readingPost();
   if (article?.type === 'article' && event?.oldURL && (!adminMode || state.admin) && !modal.open && document.body.dataset.page) {
     if (fanOpen) closeFanNavigation(false, false);
-    return openArticleReader(article, event.oldURL);
+    return openArticleReader(article, event);
   }
-  if (articleReader) hideArticleReader();
+  if (articleReader) hideArticleReader(false);
   const page = route();
   const differentPage = document.body.dataset.page !== page;
   if (!differentPage && page === 'moods' && updateMoodDayView()) return;
@@ -1040,7 +1045,7 @@ function articleReaderContent(post) {
   const actions = state.admin ? `<footer><span class="admin-actions"><button class="quiet-button" data-action="edit-post" data-id="${esc(post.id)}">编辑文章</button><button class="quiet-button" data-action="delete-post" data-id="${esc(post.id)}">删除文章</button></span></footer>` : '';
   return `<div class="article-reader-bar"><button class="modal-close" type="button" aria-label="关闭文章" autofocus><span class="close-mark" aria-hidden="true"></span></button></div><article class="personal-article"><header><div class="article-meta"><time datetime="${esc(postDay(post))}">${date(`${postDay(post)}T12:00:00`)}</time><span>${esc(post.tag || '随笔与想法')}</span></div><h1 id="article-reader-title">${esc(post.title)}</h1>${post.updatedAt ? `<small>更新于 ${date(post.updatedAt)}</small>` : ''}</header><div class="article-body">${writingRender(post)}</div>${postImageGallery(post.images)}${actions}</article>`;
 }
-function openArticleReader(post, origin) {
+function openArticleReader(post, navigation) {
   if (!articleReader) {
     const dialog = document.createElement('dialog');
     dialog.className = 'modal article-reader';
@@ -1049,10 +1054,20 @@ function openArticleReader(post, origin) {
       if (event.target.closest('.modal-close')) closeArticleReader();
     });
     dialog.addEventListener('cancel', event => { event.preventDefault(); closeArticleReader(); });
-    articleReader = { dialog, origin, scroll: window.scrollY, trigger: document.activeElement, title: origin ? document.title : `个人文章 | ${ownFriendProfile.name}` };
+    dialog.addEventListener('close', () => { if (articleReader?.dialog === dialog) closeArticleReader(); });
+    const origin = navigation?.oldURL;
+    articleReader = { dialog, origin, depth: 0, scroll: window.scrollY, trigger: document.activeElement, title: origin ? document.title : `个人文章 | ${ownFriendProfile.name}` };
     document.body.append(dialog);
   }
+  if (navigation && articleReader.origin) {
+    // Each article entry remembers how far it is from the page behind the reader.
+    const entry = history.state?.articleReader;
+    articleReader.depth = entry?.origin === articleReader.origin ? entry.depth : articleReader.depth + 1;
+    history.replaceState({ ...history.state, articleReader: { origin: articleReader.origin, depth: articleReader.depth } }, '');
+  }
   const { dialog } = articleReader;
+  articleReader.closing = false;
+  articleReader.postId = post.id;
   dialog.innerHTML = articleReaderContent(post);
   dialog.scrollTop = 0;
   if (!dialog.open) {
@@ -1065,18 +1080,19 @@ function closeArticleReader() {
   if (!articleReader || articleReader.closing) return;
   if (articleReader.origin) {
     articleReader.closing = true;
-    history.back();
+    history.go(-articleReader.depth);
   } else {
     history.replaceState(history.state, '', '#articles');
     hideArticleReader();
   }
 }
-function hideArticleReader() {
-  const { dialog, scroll, trigger, title } = articleReader;
+function hideArticleReader(restoreBackground = true) {
+  const { dialog, scroll, trigger, title, refreshBackground } = articleReader;
   articleReader = null;
   dialog.close();
   dialog.remove();
   document.documentElement.classList.remove('is-reading-article');
+  if (restoreBackground && refreshBackground) render();
   if (trigger?.isConnected) trigger.focus({ preventScroll: true });
   window.scrollTo({ top: scroll, behavior: 'instant' });
   document.title = title;
@@ -2469,7 +2485,20 @@ document.addEventListener('click', async event => {
     if (action === 'edit-reading-log' && state.admin) readingLogEditor(id, button.dataset.log);
     if (action === 'change-password') passwordModal();
     if (action === 'logout') { await request('/api/logout', { method: 'POST' }); state.admin = false; [state.friends, state.topics] = await Promise.all([request('/api/friends'), request('/api/topics')]); await requestModalClose(); render(); toast('已退出登录'); }
-    if (action === 'delete-post' && confirm('确定删除这篇内容吗？')) { const targetPost = state.posts.find(post => post.id === id); const reopenUpdates = targetPost?.type === 'update' && modal.open; await request(`/api/posts/${id}`, { method: 'DELETE' }); state.posts = state.posts.filter(p => p.id !== id); if (reopenUpdates) { await requestModalClose(); render(); blogUpdatesModal(); } else if (location.hash.includes('?item=post-')) location.hash = targetPost ? postListHash(targetPost) : `#${route()}`; else render(); toast('内容已删除'); }
+    if (action === 'delete-post' && confirm('确定删除这篇内容吗？')) {
+      const targetPost = state.posts.find(post => post.id === id);
+      const reopenUpdates = targetPost?.type === 'update' && modal.open;
+      await request(`/api/posts/${id}`, { method: 'DELETE' });
+      state.posts = state.posts.filter(p => p.id !== id);
+      if (articleReader) {
+        articleReader.refreshBackground = true;
+        if (articleReader.postId === id) closeArticleReader();
+      } else if (reopenUpdates) {
+        await requestModalClose(); render(); blogUpdatesModal();
+      } else if (location.hash.includes('?item=post-')) location.hash = targetPost ? postListHash(targetPost) : `#${route()}`;
+      else render();
+      toast('内容已删除');
+    }
     if (action === 'delete-topic' && confirm('确定删除这条留言和所有回复吗？')) { await request(`/api/topics/${id}`, { method: 'DELETE' }); state.topics = state.topics.filter(t => t.id !== id); render(); toast('留言已删除'); }
   } catch (error) { toast(error.message); }
 });

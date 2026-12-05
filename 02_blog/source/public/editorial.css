@@ -921,7 +921,7 @@ body.page-blur-transition #app{transition:none}
 .post-reading .article-body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.95; font-size: 17px; }
 .document-image-original { display: inline-block; max-width: 100%; cursor: zoom-in; }
 .document-image-original { height: auto; }
-.post-reading .post-images a { cursor: zoom-in; }
+.post-reading .post-images a, .article-reader .post-images a { cursor: zoom-in; }
 @media (max-width: 600px) { .container.page.post-reading { padding-top: 26px; } .post-reading .personal-article { padding: 24px 18px; } }
 
 /* Keep turning paper separate from the resting pages and book spine. */
