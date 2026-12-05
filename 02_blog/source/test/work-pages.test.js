@@ -145,9 +145,10 @@ test('project lists group by status, escape titles, expose admin actions only af
   run("state.projects[0].sections=[{title:'自定义成果',content:'项目成果'},{field:'description'}];state.projects.push({id:'first',title:'优先展示',status:'active',displayOrder:1})");
   assert.match(run("projectGroup('active')"), /优先展示[\s\S]*?bad/);
   context.location.hash = '#work?module=projects&from=about&item=project-one';
-  const detail = run('workPage()');
+  const detail = run('detailReaderContent(currentDetail())');
   assert.match(detail, /自定义成果[\s\S]*?项目简介[\s\S]*?气泡简介/);
-  assert.match(detail, /href="#work\?module=projects&from=about">← 返回个人项目/);
+  assert.match(detail, /aria-label="关闭项目"/);
+  assert.equal(run('currentDetail().back'), '#work?module=projects&from=about');
   assert.doesNotMatch(detail, /完成简介|暂未填写|<script>/);
   assert.match(run("searchResults('项目成果')"), /#work\?item=project-one/);
   assert.match(run("searchResults('气泡简介')"), /#work\?item=project-one/);
@@ -182,13 +183,13 @@ test('personal articles have independent list, readable detail, escaped content 
   assert.match(run("searchResults('想法独有词')"), /#articles\?item=post-essay/);
   assert.match(run("searchResults('学习独有词')"), /找到 0 条/);
   context.location.hash = '#articles?item=post-essay';
-  const detail = run('articleReaderContent(readingPost())');
+  const detail = run('detailReaderContent(currentDetail())');
   assert.match(detail, /aria-label="关闭文章"/);
   assert.match(run('articlesPage()'), /article-list-item/);
   assert.match(detail, /class="article-body">第一段\n\n第二段 &lt;img src=x&gt;/);
   assert.doesNotMatch(detail, /<script>|<img src=x>/);
   run('state.admin=true');
-  assert.match(run('articleReaderContent(readingPost())'), /编辑文章|删除文章/);
+  assert.match(run('detailReaderContent(currentDetail())'), /编辑文章|删除文章/);
   context.location.hash = '#articles?item=post-missing';
   assert.match(run('articlesPage()'), /暂时找不到/);
   context.location.hash = '#work';
@@ -367,15 +368,16 @@ test('about page renders project entry above education even when education is em
   assert.doesNotMatch(plansHtml, /data-action="new-study-plan"/);
 
   context.location.hash = '#study?item=plan-plan-a';
-  const detailHtml = run('studyPage()');
+  const detailHtml = run('detailReaderContent(currentDetail())');
   assert.match(detailHtml, /第一阶段：网络基础/);
+  assert.match(detailHtml, /aria-label="关闭学习阶段"/);
   assert.match(detailHtml, /阶段一更新A/);
   assert.doesNotMatch(detailHtml, /阶段二更新B|老随手记录|日常工作条|data-action="new-post"/);
 
   run('state.admin = true');
-  assert.match(run('studyPage()'), /data-action="new-post"[^>]*data-plan-id="plan-a"/);
-  assert.match(run('studyPage()'), /data-action="edit-study-plan"[^>]*data-id="plan-a"/);
-  assert.match(run('studyPage()'), /data-action="delete-study-plan"[^>]*data-id="plan-a"/);
+  assert.match(run('detailReaderContent(currentDetail())'), /data-action="new-post"[^>]*data-plan-id="plan-a"/);
+  assert.match(run('detailReaderContent(currentDetail())'), /data-action="edit-study-plan"[^>]*data-id="plan-a"/);
+  assert.match(run('detailReaderContent(currentDetail())'), /data-action="delete-study-plan"[^>]*data-id="plan-a"/);
 
   context.location.hash = '#study';
   assert.match(run("searchResults('第一阶段')"), /href="#study\?item=plan-plan-a"[^>]*><span>阶段学习计划<\/span>/);

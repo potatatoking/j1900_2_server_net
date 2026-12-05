@@ -206,12 +206,29 @@ function route() {
   return page;
 }
 let renderedModuleKey = '';
+function pageMarkup(page, detail) {
+  return ({ home, life: () => postsPage('life', detail?.module), study: () => studyPage(detail?.module, Boolean(detail)), work: () => workPage(detail?.module, Boolean(detail)), articles: articlesPage, about, talk, friends: friendsPage, moods: moodsPage })[page]();
+}
+const recordRegions = '.journal-entries, .chapter-grid, .personal-writing, #life-archive, .study-lane-head, .study-today, .study-archive, #study-plans, .blog-updates-inline, .section-entries';
+function refreshAdminRegions(selectors = recordRegions) {
+  if (!adminMode || detailReader) return render();
+  const template = document.createElement('template');
+  template.innerHTML = pageMarkup(route());
+  for (const selector of selectors.split(',')) {
+    const replacements = template.content.querySelectorAll(selector);
+    app.querySelectorAll(selector).forEach((element, index) => {
+      if (replacements[index]) element.replaceWith(replacements[index]);
+    });
+  }
+  const results = app.querySelector('#search-results');
+  if (results) results.innerHTML = searchResults(state.searchQuery);
+}
 function render({ preserveModuleTransition = false } = {}) {
   if (!preserveModuleTransition) cancelModuleTransition();
-  const selectedPost = readingPost();
-  if (articleReader && selectedPost?.type === 'article' && (!adminMode || state.admin)) {
-    articleReader.refreshBackground = true;
-    openArticleReader(selectedPost);
+  const detail = currentDetail();
+  if (detailReader && detail && (!adminMode || state.admin)) {
+    detailReader.refreshBackground = true;
+    openDetailReader(detail);
     return;
   }
   syncFanNavigation();
@@ -233,15 +250,14 @@ function render({ preserveModuleTransition = false } = {}) {
     document.title = `站长登录 | ${siteName}`;
     return;
   }
-  const personalArticle = selectedPost?.type === 'article';
-  app.innerHTML = selectedPost && !personalArticle ? postReadingPage(selectedPost) : ({ home, life: () => postsPage('life'), study: () => postsPage('study'), work: workPage, articles: articlesPage, about, talk, friends: friendsPage, moods: moodsPage })[page]();
+  app.innerHTML = pageMarkup(page, detail);
   if (['study', 'work'].includes(page) && typeof positionActivityMaps === 'function') positionActivityMaps();
   const baseTitle = ({home:'首页',life:'生活日记',study:'学习手记',work:'工作记录',articles:'个人文章',about:'关于我',talk:'留言角',friends:'友链花园',moods:'心情手记'})[page];
   const moduleTitles = { archive:'日记归档', projects:'项目记录', records:'工作记录', updates:'更新日志', notes:'随手学习记录', plans:'阶段学习计划', practice:'刷题足迹', reading:'阅读与书库' };
   const plan = ctx?.module === 'plans' && activeStudyPlanId() ? findStudyPlan(activeStudyPlanId()) : null;
-  document.title = selectedPost ? `${selectedPost.title} | ${siteName}` : plan ? `${plan.title} | ${siteName}` : ctx && moduleTitles[ctx.module] ? `${moduleTitles[ctx.module]} | ${siteName}` : `${baseTitle} | ${siteName}`;
-  if (personalArticle) openArticleReader(selectedPost);
-  if (!selectedPost) focusHashTarget();
+  document.title = plan && !detail ? `${plan.title} | ${siteName}` : (moduleTitles[detail?.module || ctx?.module] || baseTitle) + ` | ${siteName}`;
+  if (detail) openDetailReader(detail);
+  else focusHashTarget();
   revealSections();
 }
 let paperAnimation;
@@ -419,16 +435,16 @@ async function paperTransition(commit, label, reverse = false, enabled = true) {
 }
 let chapterNavigatePending = '';
 function changePage(event) {
-  if (articleReader && event?.newURL === articleReader.origin) {
-    hideArticleReader();
+  if (detailReader && event?.newURL === detailReader.origin) {
+    hideDetailReader();
     return;
   }
-  const article = readingPost();
-  if (article?.type === 'article' && event?.oldURL && (!adminMode || state.admin) && !modal.open && document.body.dataset.page) {
+  const detail = currentDetail();
+  if (detail && event?.oldURL && (!adminMode || state.admin) && document.body.dataset.page) {
     if (fanOpen) closeFanNavigation(false, false);
-    return openArticleReader(article, event);
+    return openDetailReader(detail, event);
   }
-  if (articleReader) hideArticleReader(false);
+  if (detailReader) hideDetailReader(false);
   const page = route();
   const differentPage = document.body.dataset.page !== page;
   if (!differentPage && page === 'moods' && updateMoodDayView()) return;
@@ -1040,75 +1056,105 @@ function postListHash(post) {
   if (page === 'study') return post.planId ? `#study?module=plans&plan=${encodeURIComponent(post.planId)}` : '#study?module=notes';
   return `#${page}`;
 }
-let articleReader;
-function articleReaderContent(post) {
-  const actions = state.admin ? `<footer><span class="admin-actions"><button class="quiet-button" data-action="edit-post" data-id="${esc(post.id)}">编辑文章</button><button class="quiet-button" data-action="delete-post" data-id="${esc(post.id)}">删除文章</button></span></footer>` : '';
-  return `<div class="article-reader-bar"><button class="modal-close" type="button" aria-label="关闭文章" autofocus><span class="close-mark" aria-hidden="true"></span></button></div><article class="personal-article"><header><div class="article-meta"><time datetime="${esc(postDay(post))}">${date(`${postDay(post)}T12:00:00`)}</time><span>${esc(post.tag || '随笔与想法')}</span></div><h1 id="article-reader-title">${esc(post.title)}</h1>${post.updatedAt ? `<small>更新于 ${date(post.updatedAt)}</small>` : ''}</header><div class="article-body">${writingRender(post)}</div>${postImageGallery(post.images)}${actions}</article>`;
+let detailReader;
+function currentDetail() {
+  const post = readingPost();
+  if (post) {
+    const back = postListHash(post);
+    return { kind: 'post', item: post, back, module: new URLSearchParams(back.split('?')[1]).get('module') || undefined };
+  }
+  const page = route();
+  const module = sectionModule(page);
+  if (module === 'projects' && typeof projectEntry === 'function') {
+    const id = new URLSearchParams(location.hash.split('?')[1]).get('item');
+    const item = state.projects.find(project => `project-${project.id}` === id);
+    if (item) return { kind: 'project', item, module, back: projectDirectoryHref() };
+  }
+  if (module === 'plans') {
+    const item = findStudyPlan(activeStudyPlanId());
+    if (item) return { kind: 'plan', item, module, back: '#study?module=plans' };
+  }
+  return null;
 }
-function openArticleReader(post, navigation) {
-  if (!articleReader) {
+function detailReaderContent({ kind, item }) {
+  const label = kind === 'project' ? '项目' : kind === 'plan' ? '学习阶段' : item.type === 'article' ? '文章' : '记录';
+  const close = `<div class="article-reader-bar"><button class="modal-close" type="button" aria-label="关闭${label}" autofocus><span class="close-mark" aria-hidden="true"></span></button></div>`;
+  if (kind === 'project') return close + projectEntry(item);
+  if (kind === 'plan') return close + studyPlanDetailView(item.id, false);
+  const actions = state.admin ? `<footer><span class="admin-actions"><button class="quiet-button" data-action="edit-post" data-id="${esc(item.id)}">编辑${label}</button><button class="quiet-button" data-action="delete-post" data-id="${esc(item.id)}">删除${label}</button></span></footer>` : '';
+  const tag = item.tag || ({ article: '随笔与想法', life: '生活日记', update: '更新日志' })[item.type] || (studySection(item) === 'work' ? '工作记录' : '学习手记');
+  return `${close}<article class="personal-article"><header><div class="article-meta"><time datetime="${esc(postDay(item))}">${date(`${postDay(item)}T12:00:00`)}</time><span>${esc(tag)}</span></div><h1 id="article-reader-title">${esc(item.title)}</h1>${item.updatedAt ? `<small>更新于 ${date(item.updatedAt)}</small>` : ''}</header><div class="article-body">${writingRender(item)}</div>${postImageGallery(item.images)}${actions}</article>`;
+}
+function openDetailReader(detail, navigation) {
+  if (!detailReader) {
     const dialog = document.createElement('dialog');
     dialog.className = 'modal article-reader';
-    dialog.setAttribute('aria-labelledby', 'article-reader-title');
     dialog.addEventListener('click', event => {
-      if (event.target.closest('.modal-close')) closeArticleReader();
+      if (event.target.closest('.modal-close')) closeDetailReader();
     });
-    dialog.addEventListener('cancel', event => { event.preventDefault(); closeArticleReader(); });
-    dialog.addEventListener('close', () => { if (articleReader?.dialog === dialog) closeArticleReader(); });
-    const origin = navigation?.oldURL;
-    articleReader = { dialog, origin, depth: 0, scroll: window.scrollY, trigger: document.activeElement, title: origin ? document.title : `个人文章 | ${ownFriendProfile.name}` };
+    dialog.addEventListener('cancel', event => { event.preventDefault(); closeDetailReader(); });
+    dialog.addEventListener('close', () => { if (detailReader?.dialog === dialog) closeDetailReader(); });
+    const origin = navigation?.oldURL || null;
+    detailReader = { dialog, origin, depth: 0, parentDepth: null, scroll: window.scrollY, trigger: document.activeElement, title: document.title, positions: new Map() };
     document.body.append(dialog);
+    if (!origin) history.replaceState({ ...history.state, detailReader: { origin, depth: 0, parentDepth: null } }, '');
   }
-  if (navigation && articleReader.origin) {
-    // Each article entry remembers how far it is from the page behind the reader.
-    const entry = history.state?.articleReader;
-    articleReader.depth = entry?.origin === articleReader.origin ? entry.depth : articleReader.depth + 1;
-    history.replaceState({ ...history.state, articleReader: { origin: articleReader.origin, depth: articleReader.depth } }, '');
+  const { dialog, origin, current, positions } = detailReader;
+  if (current) positions.set(`${current.kind}:${current.item.id}`, dialog.scrollTop);
+  if (navigation) {
+    const entry = history.state?.detailReader;
+    const withinPlan = detail.kind === 'post' && detail.item.planId && detail.item.planId === (current?.kind === 'plan' ? current.item.id : current?.item.planId);
+    const parentDepth = withinPlan ? current.kind === 'plan' ? detailReader.depth : detailReader.parentDepth : null;
+    const next = entry?.origin === origin ? entry : { origin, depth: detailReader.depth + 1, parentDepth };
+    detailReader.depth = next.depth;
+    detailReader.parentDepth = next.parentDepth;
+    history.replaceState({ ...history.state, detailReader: next }, '');
   }
-  const { dialog } = articleReader;
-  articleReader.closing = false;
-  articleReader.postId = post.id;
-  dialog.innerHTML = articleReaderContent(post);
-  dialog.scrollTop = 0;
+  detailReader.closing = false;
+  detailReader.current = detail;
+  dialog.setAttribute('aria-label', detail.item.title);
+  dialog.classList.toggle('is-project-reader', detail.kind === 'project');
+  dialog.innerHTML = detailReaderContent(detail);
+  dialog.scrollTop = positions.get(`${detail.kind}:${detail.item.id}`) || 0;
   if (!dialog.open) {
     document.documentElement.classList.add('is-reading-article');
     dialog.showModal();
+  } else if (navigation) {
+    dialog.querySelector('.modal-close').focus({ preventScroll: true });
   }
-  document.title = `${post.title} | ${ownFriendProfile.name}`;
+  document.title = `${detail.item.title} | ${ownFriendProfile.name}`;
 }
-function closeArticleReader() {
-  if (!articleReader || articleReader.closing) return;
-  if (articleReader.origin) {
-    articleReader.closing = true;
-    history.go(-articleReader.depth);
+function closeDetailReader() {
+  if (!detailReader || detailReader.closing) return;
+  const { origin, depth, parentDepth, current } = detailReader;
+  if (origin || parentDepth !== null) {
+    detailReader.closing = true;
+    history.go((parentDepth ?? 0) - depth);
   } else {
-    history.replaceState(history.state, '', '#articles');
-    hideArticleReader();
+    const previousState = { ...history.state };
+    delete previousState.detailReader;
+    history.replaceState(previousState, '', current.back);
+    const parent = currentDetail();
+    if (parent) openDetailReader(parent);
+    else hideDetailReader();
   }
 }
-function hideArticleReader(restoreBackground = true) {
-  const { dialog, scroll, trigger, title, refreshBackground } = articleReader;
-  articleReader = null;
+function closeRemovedDetail(kind, id) {
+  if (!detailReader) return false;
+  detailReader.refreshBackground = true;
+  if (detailReader.current.kind === kind && detailReader.current.item.id === id) closeDetailReader();
+  return true;
+}
+function hideDetailReader(restoreBackground = true) {
+  const { dialog, scroll, trigger, title, refreshBackground } = detailReader;
+  detailReader = null;
   dialog.close();
   dialog.remove();
   document.documentElement.classList.remove('is-reading-article');
-  if (restoreBackground && refreshBackground) render();
+  if (restoreBackground && refreshBackground) refreshAdminRegions(`${recordRegions}, #work-projects`);
   if (trigger?.isConnected) trigger.focus({ preventScroll: true });
   window.scrollTo({ top: scroll, behavior: 'instant' });
   document.title = title;
-}
-function postReadingPage(post) {
-  const page = postPage(post);
-  const plan = page === 'study' && post.planId ? findStudyPlan(post.planId) : null;
-  const label = post.type === 'update' ? '更新日志' : page === 'life' ? '日记归档' : page === 'work' ? '工作记录' : page === 'study' ? (plan ? `阶段「${plan.title}」` : post.planId ? '阶段学习计划' : '随手学习记录') : '个人文章';
-  const overviewMap = { life: ['#life', '返回生活日记'], work: ['#work', '返回工作记录'], study: ['#study', '返回学习手记'] };
-  const overview = overviewMap[page];
-  const backHash = postListHash(post);
-  const topNav = overview
-    ? `<div class="module-nav-links"><a class="article-back module-back-link" href="${overview[0]}">← ${overview[1]}</a><a class="article-back back-to-directory-secondary" href="${backHash}">← 返回${esc(label)}</a></div>`
-    : `<a class="article-back" href="${backHash}">← 返回${esc(label)}</a>`;
-  const actions = state.admin ? `<span class="admin-actions"><button class="quiet-button" data-action="edit-post" data-id="${esc(post.id)}">编辑</button><button class="quiet-button" data-action="delete-post" data-id="${esc(post.id)}">删除</button></span>` : '';
-  return `<div class="container page post-reading"><article class="personal-article" id="post-${esc(post.id)}">${topNav}<header><div class="article-meta"><time datetime="${esc(postDay(post))}">${date(`${postDay(post)}T12:00:00`)}</time><span>${esc(post.tag || label)}</span></div><h1>${esc(post.title)}</h1>${post.updatedAt ? `<small>更新于 ${date(post.updatedAt)}</small>` : ''}</header><div class="article-body">${writingRender(post)}</div>${postImageGallery(post.images)}<footer>${actions}<a class="article-back" href="${backHash}">返回${esc(label)}列表 ↗</a></footer></article></div>`;
 }
 document.addEventListener('click', event => {
   if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || window.getSelection?.().toString()) return;
@@ -1221,10 +1267,9 @@ function renderSectionEntries(page) {
 function standaloneModuleHead(backHref, backLabel, eyebrow, title, desc, action = '', secondaryHref = '', secondaryLabel = '') {
   return `${moduleNavLinks(backHref, backLabel, secondaryHref, secondaryLabel)}<div class="page-head page-head-standalone"><div class="page-head-copy"><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${desc}</p>${action ? `<div class="page-head-action">${action}</div>` : ''}</div></div>`;
 }
-function postsPage(type) {
+function postsPage(type, active = sectionModule('life')) {
   if (type !== 'life') return studyPage();
   const action = state.admin ? writingActions('life', '＋ 写一篇日记') : '';
-  const active = sectionModule('life');
   if (active === 'archive') {
     return `<div class="container page page-life page-module-standalone">${standaloneModuleHead('#life', '返回生活日记', 'MY LITTLE DAYS · ARCHIVE', '日记归档', '沿着时间，翻回某一天写下的日常与瞬间。', action, '#home?item=home-chapters', '返回目录')}<div id="life-archive">${lifeArchiveView()}</div></div>`;
   }
@@ -1692,22 +1737,21 @@ function studyPlansListView() {
     return `<li><article class="study-plan-card paper-card" id="plan-card-${esc(plan.id)}"><div class="study-plan-card-top"><span class="study-plan-order">阶段 ${String(plan.order || index + 1).padStart(2, '0')}</span><span class="study-plan-status status-${esc(plan.status)}">${esc(studyPlanStatusLabel(plan.status))}</span><span class="study-plan-count">${updates.length} 条学习更新</span></div><h2><a class="study-plan-enter" href="#study?module=plans&plan=${encodeURIComponent(plan.id)}">${esc(plan.title)}</a></h2><p class="study-plan-goal${plan.goal ? '' : ' is-empty'}">${esc(plan.goal || '阶段目标与任务待补充。')}</p>${latest ? `<div class="study-plan-latest"><small>最近更新 · ${date(`${postDay(latest)}T12:00:00`)}</small><span>${esc(latest.title)}</span></div>` : ''}<div class="study-plan-card-foot"><a class="article-read" href="#study?module=plans&plan=${encodeURIComponent(plan.id)}">查看阶段与更新 <span aria-hidden="true">↗</span></a>${state.admin ? `<span class="admin-actions"><button type="button" class="quiet-button" data-action="edit-study-plan" data-id="${esc(plan.id)}">编辑阶段</button><button type="button" class="quiet-button" data-action="delete-study-plan" data-id="${esc(plan.id)}">删除阶段</button></span>` : ''}</div></article></li>`;
   }).join('')}</ol>` : `<div class="study-plans-empty paper-card"><span class="study-kicker">STUDY PLANS</span><h2>还没有建立阶段学习计划</h2><p>${state.admin ? '创建第一个学习阶段，把目标拆分并持续记录阶段推进。' : '阶段学习计划正在准备中，请先看看随手记录或阅读书库。'}</p>${state.admin ? '<button class="btn tiny" type="button" data-action="new-study-plan">＋ 新建第一个阶段</button>' : ''}</div>`}</section>`;
 }
-function studyPlanDetailView(planId) {
+function studyPlanDetailView(planId, standalone = true) {
   const plan = findStudyPlan(planId);
   if (!plan) {
     return `${standaloneModuleHead('#study', '返回学习手记', 'STUDY PLANS', '阶段学习计划', '未找到这个学习阶段，可能已被删除。', '', '#study?module=plans', '返回阶段列表')}<div class="article-empty"><h2>未找到对应的学习阶段</h2><a class="article-back" href="#study?module=plans">返回所有阶段计划 ↗</a></div>`;
   }
   const updates = studyPlanPosts(plan.id);
   const adminBar = state.admin ? `<div class="study-plan-admin-bar">${writingActions('study', '＋ 发布学习更新', 'learning', plan.id)}<div class="study-plan-edit-actions"><button type="button" class="quiet-button" data-action="edit-study-plan" data-id="${esc(plan.id)}">编辑阶段</button><button type="button" class="quiet-button" data-action="delete-study-plan" data-id="${esc(plan.id)}">删除阶段</button></div></div>` : '';
-  return `${moduleNavLinks('#study', '返回学习手记', '#study?module=plans', '所有阶段计划')}<section class="study-plan-detail paper-card" id="plan-${esc(plan.id)}" aria-labelledby="study-plan-detail-title"><div class="study-plan-card-top"><span class="study-plan-order">阶段 ${String(plan.order || 1).padStart(2, '0')}</span><span class="study-plan-status status-${esc(plan.status)}">${esc(studyPlanStatusLabel(plan.status))}</span><span class="study-plan-count">${updates.length} 条学习更新</span></div><h1 id="study-plan-detail-title">${esc(plan.title)}</h1><p class="study-plan-goal-body${plan.goal ? '' : ' is-empty'}">${esc(plan.goal || '还没有填写阶段目标说明。')}</p>${adminBar}</section><section class="study-plan-updates" aria-label="本阶段学习更新"><div class="study-plan-updates-head"><h2>阶段学习更新</h2><span>仅显示归属于当前阶段的记录</span></div>${updates.length ? `<div class="study-plan-updates-grid">${updates.map((post, index) => studyPostCard(post, index)).join('')}</div>` : '<p class="study-plan-updates-empty">这个阶段还没有学习更新，留白等第一条推进记录写下。</p>'}</section>`;
+  return `${standalone ? moduleNavLinks('#study', '返回学习手记', '#study?module=plans', '所有阶段计划') : ''}<section class="study-plan-detail paper-card" id="plan-${esc(plan.id)}" aria-labelledby="study-plan-detail-title"><div class="study-plan-card-top"><span class="study-plan-order">阶段 ${String(plan.order || 1).padStart(2, '0')}</span><span class="study-plan-status status-${esc(plan.status)}">${esc(studyPlanStatusLabel(plan.status))}</span><span class="study-plan-count">${updates.length} 条学习更新</span></div><h1 id="study-plan-detail-title">${esc(plan.title)}</h1><p class="study-plan-goal-body${plan.goal ? '' : ' is-empty'}">${esc(plan.goal || '还没有填写阶段目标说明。')}</p>${adminBar}</section><section class="study-plan-updates" aria-label="本阶段学习更新"><div class="study-plan-updates-head"><h2>阶段学习更新</h2><span>仅显示归属于当前阶段的记录</span></div>${updates.length ? `<div class="study-plan-updates-grid">${updates.map((post, index) => studyPostCard(post, index)).join('')}</div>` : '<p class="study-plan-updates-empty">这个阶段还没有学习更新，留白等第一条推进记录写下。</p>'}</section>`;
 }
-function studyPage() {
-  const active = sectionModule('study');
+function studyPage(active = sectionModule('study'), showOverview = false) {
   if (active === 'notes') {
     return `<div class="container page page-study page-module-standalone">${standaloneModuleHead('#study', '返回学习手记', 'LEARNING NOTES · CASUAL', '随手学习记录', '日常零散的笔记、实验与灵感，保持日期归档。', '', '#home?item=home-chapters', '返回目录')}${studyLane('learning', '随手学习记录', 'LEARNING', '✏️', '一点点积累，慢慢长成喜欢的样子。')}</div>`;
   }
   if (active === 'plans') {
-    const planId = activeStudyPlanId();
+    const planId = showOverview ? '' : activeStudyPlanId();
     return `<div class="container page page-study page-module-standalone">${planId ? studyPlanDetailView(planId) : studyPlansListView()}</div>`;
   }
   if (active === 'practice') {
@@ -1722,12 +1766,11 @@ function projectFromAbout() {
   return route() === 'work' && sectionModule('work') === 'projects'
     && new URLSearchParams(location.hash.split('?')[1] || '').get('from') === 'about';
 }
-function workPage() {
-  const active = sectionModule('work');
+function workPage(active = sectionModule('work'), showOverview = false) {
   if (active === 'projects') {
     const fromAbout = projectFromAbout();
     const id = new URLSearchParams(location.hash.split('?')[1] || '').get('item') || '';
-    if (id.startsWith('project-') && typeof projectEntry === 'function') {
+    if (!showOverview && id.startsWith('project-') && typeof projectEntry === 'function') {
       const project = state.projects.find(item => `project-${item.id}` === id);
       return `<div class="container page page-work page-module-standalone page-projects">
         ${moduleNavLinks(projectDirectoryHref(), '返回个人项目', fromAbout ? '#about?item=about-projects' : '', '返回关于我')}
@@ -2060,8 +2103,11 @@ function dayEditor(type, section = 'learning', day = localDay(), month = day.sli
 function writingContext() {
   return { openModal, toast, getPost: id => state.posts.find(post => post.id === id), planTitle: id => findStudyPlan(id)?.title || '', published: async post => {
     state.posts = state.posts.filter(item => item.id !== post.id); state.posts.unshift(post);
-    await requestModalClose(); render();
+    await requestModalClose();
+    if (adminMode) return refreshAdminRegions();
+    render();
     if (post.type === 'update') {
+      if (detailReader?.current.kind === 'post' && detailReader.current.item.id === post.id) return;
       if (route() !== 'work' || sectionModule('work') !== 'updates') location.hash = '#work?module=updates';
     } else location.hash = `${postPage(post)}?item=${encodeURIComponent(`post-${post.id}`)}`;
   }};
@@ -2447,7 +2493,13 @@ document.addEventListener('click', async event => {
     if (action === 'open-drafts' && state.admin) await window.BlogWriter.drafts({type,section,planId:button.dataset.planId || '',planTitle:button.dataset.planId ? findStudyPlan(button.dataset.planId)?.title || '' : ''}, writingContext());
     if (action === 'edit-day' && state.admin) dayEditor(type, section);
     if (action === 'new-post' && state.admin) await postModal(type, null, section, moodDate, button.dataset.planId || '');
-    if (action === 'edit-post') { const post = state.posts.find(post => post.id === id); if (post) await postModal(post.type, post); }
+    if (action === 'edit-post') {
+      const post = state.posts.find(post => post.id === id);
+      if (post) {
+        if (detailReader && modal.open) await requestModalClose();
+        await postModal(post.type, post);
+      }
+    }
     if (action === 'new-study-plan' && state.admin) studyPlanModal();
     if (action === 'edit-study-plan' && state.admin) { const plan = findStudyPlan(id); if (plan) studyPlanModal(plan); }
     if (action === 'delete-study-plan' && state.admin) {
@@ -2459,8 +2511,10 @@ document.addEventListener('click', async event => {
       const result = await request(`/api/study-plans/${encodeURIComponent(id)}`, { method: 'DELETE' });
       state.studyPlans = (state.studyPlans || []).filter(item => item.id !== id);
       state.posts = state.posts.filter(post => post.planId !== id);
-      if (activeStudyPlanId() === id) location.hash = '#study?module=plans';
-      else render();
+      if (!closeRemovedDetail('plan', id)) {
+        if (activeStudyPlanId() === id) location.hash = '#study?module=plans';
+        else refreshAdminRegions();
+      }
       toast(result.deletedPosts ? `已删除阶段及 ${result.deletedPosts} 条关联更新` : '学习阶段已删除');
     }
     if (action === 'edit-topic') { const topic = state.topics.find(topic => topic.id === id); if (topic) topicModal(topic); }
@@ -2490,16 +2544,17 @@ document.addEventListener('click', async event => {
       const reopenUpdates = targetPost?.type === 'update' && modal.open;
       await request(`/api/posts/${id}`, { method: 'DELETE' });
       state.posts = state.posts.filter(p => p.id !== id);
-      if (articleReader) {
-        articleReader.refreshBackground = true;
-        if (articleReader.postId === id) closeArticleReader();
-      } else if (reopenUpdates) {
+      if (closeRemovedDetail('post', id)) {
+        toast('内容已删除');
+        return;
+      }
+      if (reopenUpdates) {
         await requestModalClose(); render(); blogUpdatesModal();
       } else if (location.hash.includes('?item=post-')) location.hash = targetPost ? postListHash(targetPost) : `#${route()}`;
-      else render();
+      else refreshAdminRegions();
       toast('内容已删除');
     }
-    if (action === 'delete-topic' && confirm('确定删除这条留言和所有回复吗？')) { await request(`/api/topics/${id}`, { method: 'DELETE' }); state.topics = state.topics.filter(t => t.id !== id); render(); toast('留言已删除'); }
+    if (action === 'delete-topic' && confirm('确定删除这条留言和所有回复吗？')) { await request(`/api/topics/${id}`, { method: 'DELETE' }); state.topics = state.topics.filter(t => t.id !== id); refreshAdminRegions('.talk-bubbles'); toast('留言已删除'); }
   } catch (error) { toast(error.message); }
 });
 document.addEventListener('submit', async event => {
@@ -2560,7 +2615,8 @@ document.addEventListener('submit', async event => {
       const saved = await request(editing ? `/api/study-plans/${encodeURIComponent(form.dataset.id)}` : '/api/study-plans', { method: editing ? 'PUT' : 'POST', body: JSON.stringify(values) });
       state.studyPlans = (state.studyPlans || []).filter(item => item.id !== saved.id).concat(saved);
       await requestModalClose();
-      if (!editing || activeStudyPlanId() === saved.id) {
+      if (adminMode) refreshAdminRegions();
+      else if (!editing || activeStudyPlanId() === saved.id) {
         if (location.hash !== `#study?module=plans&plan=${encodeURIComponent(saved.id)}`) location.hash = `#study?module=plans&plan=${encodeURIComponent(saved.id)}`;
         else render();
       } else render();
@@ -2576,7 +2632,7 @@ document.addEventListener('submit', async event => {
       delete values.avatarFile;
       if (avatar?.image?.startsWith('data:image/')) await request('/api/profile/avatar', { method: 'POST', body: JSON.stringify({ image: avatar.image, imagePreview: avatar.imagePreview }) });
       state.profile = await request('/api/profile', { method: 'PUT', body: JSON.stringify(values) });
-      await requestModalClose(); render(); toast('资料已保存');
+      await requestModalClose(); refreshAdminRegions('#profile'); toast('资料已保存');
     }
     if (['reading-book-form', 'reading-log-form'].includes(form.id)) {
       const id = form.dataset.id;
@@ -2597,16 +2653,16 @@ document.addEventListener('submit', async event => {
       const updated = await request(endpoint, { method: 'PUT', body: JSON.stringify(values) });
       state.readingHistory = state.readingHistory.map(book => book.id === id ? updated : book);
       state.readingPlan = await request('/api/reading-plan');
-      render(); readingBookModal(id); toast('阅读记录已更新');
+      refreshAdminRegions('#reading-plan, #reading-library'); readingBookModal(id); toast('阅读记录已更新');
     }
     if (form.id === 'reading-plan-form') {
       state.readingPlan = await request('/api/reading-plan', { method: 'PUT', body: JSON.stringify(values) });
       state.readingHistory = await request('/api/reading-history');
-      await requestModalClose(); render(); toast(state.readingPlan.progress === 100 ? '已读完，记录已收录到历史书库' : '阅读计划已保存');
+      await requestModalClose(); refreshAdminRegions('#reading-plan, #reading-library'); toast(state.readingPlan.progress === 100 ? '已读完，记录已收录到历史书库' : '阅读计划已保存');
     }
     if (form.id === 'mood-form') { const { date: day, mood, note } = values; const entry = await request(`/api/moods/${encodeURIComponent(day)}`, { method: 'PUT', body: JSON.stringify({ mood, note }) }); state.moods = state.moods.filter(item => item.date !== entry.date).concat(entry); await requestModalClose(); render(); toast('心情已保存'); }
-    if (form.id === 'topic-form') { const topic = await request('/api/topics', { method: 'POST', body: JSON.stringify(values) }); window.BlogWriter?.completed(form); state.topics.unshift(topic); await requestModalClose(); render(); topicConversation(topic.id); toast('话题已发布'); }
-    if (form.id === 'topic-edit-form') { const topic = await request(`/api/topics/${form.dataset.id}`, { method: 'PUT', body: JSON.stringify(values) }); window.BlogWriter?.completed(form); state.topics = state.topics.map(item => item.id === topic.id ? topic : item); await requestModalClose(); render(); toast('留言已更新'); }
+    if (form.id === 'topic-form') { const topic = await request('/api/topics', { method: 'POST', body: JSON.stringify(values) }); window.BlogWriter?.completed(form); state.topics.unshift(topic); await requestModalClose(); refreshAdminRegions('.talk-bubbles'); topicConversation(topic.id); toast('话题已发布'); }
+    if (form.id === 'topic-edit-form') { const topic = await request(`/api/topics/${form.dataset.id}`, { method: 'PUT', body: JSON.stringify(values) }); window.BlogWriter?.completed(form); state.topics = state.topics.map(item => item.id === topic.id ? topic : item); await requestModalClose(); refreshAdminRegions('.talk-bubbles'); toast('留言已更新'); }
     if (form.matches('.reply-form')) {
       const topicId = form.dataset.topic;
       const reply = await request(`/api/topics/${topicId}/replies`, { method: 'POST', body: JSON.stringify(values) });

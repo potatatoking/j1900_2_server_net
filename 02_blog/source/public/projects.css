@@ -1,5 +1,7 @@
 /* Personal project portfolio */
-.page-projects { max-width: 860px; --project-ink: #493342; --project-muted: #73596b; --project-rule: #d8c8d1; }
+.page-projects { max-width: 860px; }
+.page-projects, .is-project-reader { --project-ink: #493342; --project-muted: #73596b; --project-rule: #d8c8d1; }
+.is-project-reader .project-row { margin: 0; }
 .projects-title {
   margin: 26px 0 25px;
   color: var(--project-ink);

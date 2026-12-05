@@ -22,31 +22,30 @@ async function setup() {
   return { run, context };
 }
 
-test('summary cards omit full bodies and images while existing links select one reading page', async () => {
+test('summary cards omit full bodies and images while existing links select one detail dialog', async () => {
   const { run, context } = await setup();
   const life = run('lifePostCard(state.posts[0])');
   assert.match(life, /#life\?item=post-life/);
   assert.doesNotMatch(life, /正文结尾|photo\.jpg|document-body/);
   assert.doesNotMatch(run('studyPostCard(state.posts[1],0)'), /post-images|document-body/);
-  for (const [page, id, backHash, overviewHash] of [
-    ['life', 'life', '#life?module=archive', '#life'],
-    ['study', 'study', '#study?module=notes', '#study'],
-    ['study', 'plan-update', '#study?module=plans&plan=plan-1', '#study'],
-    ['work', 'work', '#work?module=records', '#work'],
-    ['work', 'update', '#work?module=updates', '#work'],
-    ['articles', 'article', '#articles', '']
+  for (const [page, id, backHash] of [
+    ['life', 'life', '#life?module=archive'],
+    ['study', 'study', '#study?module=notes'],
+    ['study', 'plan-update', '#study?module=plans&plan=plan-1'],
+    ['work', 'work', '#work?module=records'],
+    ['work', 'update', '#work?module=updates'],
+    ['articles', 'article', '#articles']
   ]) {
     context.location.hash = `#${page}?item=post-${id}`;
     assert.equal(run('readingPost().id'), id);
-    const html = run('postReadingPage(readingPost())');
-    assert.match(html, /class="post-reading|class="container page post-reading/);
-    assert.ok(html.includes(`href="${backHash}"`), `${page}/${id} back link should point to ${backHash}`);
-    if (overviewHash) assert.ok(html.includes(`href="${overviewHash}"`), `${page}/${id} overview link should point to ${overviewHash}`);
-    assert.match(html, /<h1>/);
+    const html = run('detailReaderContent(currentDetail())');
+    assert.equal(run('currentDetail().back'), backHash);
+    assert.match(html, /aria-label="关闭(?:文章|记录)"/);
+    assert.match(html, /<h1\b/);
     assert.doesNotMatch(html, /data-action="edit-post"/);
   }
   context.location.hash = '#life?item=post-life';
-  const detail = run('postReadingPage(readingPost())');
+  const detail = run('detailReaderContent(currentDetail())');
   assert.match(detail, /正文结尾/);
   assert.match(detail, /href="\/assets\/uploads\/photo.jpg"/);
   assert.match(detail, /src="\/assets\/uploads\/photo.jpg\?preview=1"/);

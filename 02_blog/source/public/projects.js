@@ -110,7 +110,7 @@ function changeProjectSections(control) {
 
 function focusProject(id = '') {
   const target = document.getElementById(id ? `project-${id}` : 'work-projects');
-  target?.focus();
+  target?.focus({ preventScroll: true });
 }
 
 document.addEventListener('click', async event => {
@@ -129,14 +129,14 @@ document.addEventListener('click', async event => {
       if (!confirm('确定删除这个项目吗？')) return;
       await request(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE' });
       state.projects = state.projects.filter(project => project.id !== id);
-      location.hash = projectDirectoryHref();
+      if (!closeRemovedDetail('project', id)) refreshAdminRegions('#work-projects, .section-entries');
       toast('项目已删除');
     }
     if (action === 'toggle-project') {
       button.disabled = true;
       const updated = await request(`/api/projects/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ status: item.status === 'active' ? 'completed' : 'active' }) });
       state.projects = state.projects.map(project => project.id === id ? updated : project);
-      render(); focusProject(id); toast(updated.status === 'completed' ? '已收录到完成的项目' : '已移回进行中');
+      refreshAdminRegions('#work-projects, .section-entries'); focusProject(id); toast(updated.status === 'completed' ? '已收录到完成的项目' : '已移回进行中');
     }
   } catch (error) { button.disabled = false; toast(error.message); }
 });
@@ -157,12 +157,8 @@ document.addEventListener('submit', async event => {
     const item = await request(id ? `/api/projects/${encodeURIComponent(id)}` : '/api/projects', { method: id ? 'PUT' : 'POST', body: JSON.stringify(values) });
     state.projects = (state.projects || []).filter(project => project.id !== item.id).concat(item);
     await requestModalClose();
-    if (id) {
-      render();
-      focusProject(item.id);
-    } else {
-      location.hash = `${projectDirectoryHref()}&item=project-${encodeURIComponent(item.id)}`;
-    }
+    refreshAdminRegions('#work-projects, .section-entries');
+    if (id) focusProject(item.id);
     toast('项目已保存');
   } catch (error) { form.querySelector('.form-error').textContent = error.message; button.disabled = false; }
 });
