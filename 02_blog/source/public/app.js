@@ -228,12 +228,14 @@ function render({ preserveModuleTransition = false } = {}) {
     return;
   }
   const selectedPost = readingPost();
-  app.innerHTML = selectedPost ? postReadingPage(selectedPost) : ({ home, life: () => postsPage('life'), study: () => postsPage('study'), work: workPage, articles: articlesPage, about, talk, friends: friendsPage, moods: moodsPage })[page]();
+  const personalArticle = selectedPost?.type === 'article';
+  app.innerHTML = selectedPost && !personalArticle ? postReadingPage(selectedPost) : ({ home, life: () => postsPage('life'), study: () => postsPage('study'), work: workPage, articles: articlesPage, about, talk, friends: friendsPage, moods: moodsPage })[page]();
   if (['study', 'work'].includes(page) && typeof positionActivityMaps === 'function') positionActivityMaps();
   const baseTitle = ({home:'首页',life:'生活日记',study:'学习手记',work:'工作记录',articles:'个人文章',about:'关于我',talk:'留言角',friends:'友链花园',moods:'心情手记'})[page];
   const moduleTitles = { archive:'日记归档', projects:'项目记录', records:'工作记录', updates:'更新日志', notes:'随手学习记录', plans:'阶段学习计划', practice:'刷题足迹', reading:'阅读与书库' };
   const plan = ctx?.module === 'plans' && activeStudyPlanId() ? findStudyPlan(activeStudyPlanId()) : null;
   document.title = selectedPost ? `${selectedPost.title} | ${siteName}` : plan ? `${plan.title} | ${siteName}` : ctx && moduleTitles[ctx.module] ? `${moduleTitles[ctx.module]} | ${siteName}` : `${baseTitle} | ${siteName}`;
+  if (personalArticle) openArticleReader(selectedPost);
   if (!selectedPost) focusHashTarget();
   revealSections();
 }
@@ -411,7 +413,17 @@ async function paperTransition(commit, label, reverse = false, enabled = true) {
   }
 }
 let chapterNavigatePending = '';
-function changePage() {
+function changePage(event) {
+  if (articleReader && event?.newURL === articleReader.origin) {
+    hideArticleReader();
+    return;
+  }
+  const article = readingPost();
+  if (article?.type === 'article' && event?.oldURL && (!adminMode || state.admin) && !modal.open && document.body.dataset.page) {
+    if (fanOpen) closeFanNavigation(false, false);
+    return openArticleReader(article, event.oldURL);
+  }
+  if (articleReader) hideArticleReader();
   const page = route();
   const differentPage = document.body.dataset.page !== page;
   if (!differentPage && page === 'moods' && updateMoodDayView()) return;
@@ -1023,6 +1035,52 @@ function postListHash(post) {
   if (page === 'study') return post.planId ? `#study?module=plans&plan=${encodeURIComponent(post.planId)}` : '#study?module=notes';
   return `#${page}`;
 }
+let articleReader;
+function articleReaderContent(post) {
+  const actions = state.admin ? `<footer><span class="admin-actions"><button class="quiet-button" data-action="edit-post" data-id="${esc(post.id)}">编辑文章</button><button class="quiet-button" data-action="delete-post" data-id="${esc(post.id)}">删除文章</button></span></footer>` : '';
+  return `<div class="article-reader-bar"><button class="modal-close" type="button" aria-label="关闭文章" autofocus><span class="close-mark" aria-hidden="true"></span></button></div><article class="personal-article"><header><div class="article-meta"><time datetime="${esc(postDay(post))}">${date(`${postDay(post)}T12:00:00`)}</time><span>${esc(post.tag || '随笔与想法')}</span></div><h1 id="article-reader-title">${esc(post.title)}</h1>${post.updatedAt ? `<small>更新于 ${date(post.updatedAt)}</small>` : ''}</header><div class="article-body">${writingRender(post)}</div>${postImageGallery(post.images)}${actions}</article>`;
+}
+function openArticleReader(post, origin) {
+  if (!articleReader) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'modal article-reader';
+    dialog.setAttribute('aria-labelledby', 'article-reader-title');
+    dialog.addEventListener('click', event => {
+      if (event.target.closest('.modal-close')) closeArticleReader();
+    });
+    dialog.addEventListener('cancel', event => { event.preventDefault(); closeArticleReader(); });
+    articleReader = { dialog, origin, scroll: window.scrollY, trigger: document.activeElement, title: origin ? document.title : `个人文章 | ${ownFriendProfile.name}` };
+    document.body.append(dialog);
+  }
+  const { dialog } = articleReader;
+  dialog.innerHTML = articleReaderContent(post);
+  dialog.scrollTop = 0;
+  if (!dialog.open) {
+    document.documentElement.classList.add('is-reading-article');
+    dialog.showModal();
+  }
+  document.title = `${post.title} | ${ownFriendProfile.name}`;
+}
+function closeArticleReader() {
+  if (!articleReader || articleReader.closing) return;
+  if (articleReader.origin) {
+    articleReader.closing = true;
+    history.back();
+  } else {
+    history.replaceState(history.state, '', '#articles');
+    hideArticleReader();
+  }
+}
+function hideArticleReader() {
+  const { dialog, scroll, trigger, title } = articleReader;
+  articleReader = null;
+  dialog.close();
+  dialog.remove();
+  document.documentElement.classList.remove('is-reading-article');
+  if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+  window.scrollTo({ top: scroll, behavior: 'instant' });
+  document.title = title;
+}
 function postReadingPage(post) {
   const page = postPage(post);
   const plan = page === 'study' && post.planId ? findStudyPlan(post.planId) : null;
@@ -1159,9 +1217,9 @@ function postsPage(type) {
 function articlesPage() {
   const posts = state.posts.filter(post => post.type === 'article').slice().sort(postOrder);
   const targetId = new URLSearchParams(location.hash.split('?')[1] || '').get('item');
-  const selected = posts.find(post => `post-${post.id}` === targetId);
+  const missing = targetId && !posts.some(post => `post-${post.id}` === targetId);
   const actions = post => state.admin ? `<span class="admin-actions"><button class="quiet-button" data-action="edit-post" data-id="${esc(post.id)}">编辑文章</button><button class="quiet-button" data-action="delete-post" data-id="${esc(post.id)}">删除文章</button></span>` : '';
-  const content = selected ? `<article class="personal-article" id="post-${esc(selected.id)}"><a class="article-back" href="#articles">← 所有文章</a><header><div class="article-meta"><time datetime="${esc(postDay(selected))}">${date(`${postDay(selected)}T12:00:00`)}</time><span>${esc(selected.tag || '随笔与想法')}</span></div><h2>${esc(selected.title)}</h2>${selected.updatedAt ? `<small>更新于 ${date(selected.updatedAt)}</small>` : ''}</header><div class="article-body">${writingRender(selected)}</div>${postImageGallery(selected.images)}<footer>${actions(selected)}<a class="article-back" href="#articles">回到文章列表 ↗</a></footer></article>` : targetId ? '<div class="article-empty"><h2>这篇文章暂时找不到了</h2><a class="article-back" href="#articles">返回文章列表 ↗</a></div>' : `<div class="article-list-heading"><span>慢慢写，慢慢想。</span><small>${posts.length} 篇文章</small></div><div class="article-list">${posts.map((post,index) => `<article class="article-list-item"><div class="article-list-index" aria-hidden="true">${String(index+1).padStart(2,'0')}</div><div class="article-list-copy"><div class="article-meta"><time datetime="${esc(postDay(post))}">${date(`${postDay(post)}T12:00:00`)}</time><span>${esc(post.tag || '随笔与想法')}</span></div><h2><a href="#articles?item=${encodeURIComponent(`post-${post.id}`)}">${esc(post.title)}</a></h2><p>${esc(postExcerpt(post))}</p><div class="article-list-footer"><a class="article-read" href="#articles?item=${encodeURIComponent(`post-${post.id}`)}">阅读全文 <span aria-hidden="true">↗</span></a>${actions(post)}</div></div></article>`).join('') || '<div class="article-empty"><span aria-hidden="true">✳</span><h2>给还没写下的想法，留一页空白。</h2><p>关于生活的思考、偶然的感悟，或是一段想认真说的话。</p></div>'}</div>`;
+  const content = missing ? '<div class="article-empty"><h2>这篇文章暂时找不到了</h2><a class="article-back" href="#articles">返回文章列表 ↗</a></div>' : `<div class="article-list-heading"><span>慢慢写，慢慢想。</span><small>${posts.length} 篇文章</small></div><div class="article-list">${posts.map((post,index) => `<article class="article-list-item"><div class="article-list-index" aria-hidden="true">${String(index+1).padStart(2,'0')}</div><div class="article-list-copy"><div class="article-meta"><time datetime="${esc(postDay(post))}">${date(`${postDay(post)}T12:00:00`)}</time><span>${esc(post.tag || '随笔与想法')}</span></div><h2><a href="#articles?item=${encodeURIComponent(`post-${post.id}`)}">${esc(post.title)}</a></h2><p>${esc(postExcerpt(post))}</p><div class="article-list-footer"><a class="article-read" href="#articles?item=${encodeURIComponent(`post-${post.id}`)}">阅读全文 <span aria-hidden="true">↗</span></a>${actions(post)}</div></div></article>`).join('') || '<div class="article-empty"><span aria-hidden="true">✳</span><h2>给还没写下的想法，留一页空白。</h2><p>关于生活的思考、偶然的感悟，或是一段想认真说的话。</p></div>'}</div>`;
   return `<div class="container page page-articles">${pageHead('PERSONAL ESSAYS','个人文章','写下自己的想法，也留下思考的过程。',state.admin ? writingActions('article', '＋ 写一篇文章') : '')}<section class="personal-writing" aria-label="个人文章">${content}</section>${bottomSearch()}</div>`;
 }
 function studyPostCard(post, index) {

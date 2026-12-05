@@ -28,7 +28,11 @@
   }
   function encodePreview(canvas) {
     const context = canvas.getContext('2d');
-    let result = canvas.toDataURL('image/webp', .76);
+    context.globalCompositeOperation = 'destination-over';
+    context.fillStyle = '#fffdf8';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.globalCompositeOperation = 'source-over';
+    let result = canvas.toDataURL('image/jpeg', .78);
     // Limit the thumbnail independently of the untouched original upload.
     while (result.length > 340000 && Math.max(canvas.width, canvas.height) > 160) {
       const reduced = document.createElement('canvas');
@@ -37,9 +41,9 @@
       reduced.getContext('2d').drawImage(canvas, 0, 0, reduced.width, reduced.height);
       canvas.width = reduced.width; canvas.height = reduced.height;
       context.drawImage(reduced, 0, 0);
-      result = canvas.toDataURL('image/webp', .7);
+      result = canvas.toDataURL('image/jpeg', .7);
     }
-    if (!result.startsWith('data:image/webp;') || result.length > 340000) throw new Error('压缩图生成失败，请换用支持 WebP 的浏览器');
+    if (!result.startsWith('data:image/jpeg;') || result.length > 340000) throw new Error('无法生成图片预览');
     return result;
   }
   async function prepare(input) {

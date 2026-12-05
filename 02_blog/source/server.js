@@ -421,12 +421,15 @@ async function storeImage(image, preview) {
     : match[1] === 'jpeg' ? bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
     : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
   if (!valid) throw new Error('图片内容与格式不符');
-  let previewBytes;
+  let previewBytes, previewExtension;
   if (preview !== undefined) {
-    const encoded = /^data:image\/webp;base64,([A-Za-z0-9+/]+={0,2})$/.exec(typeof preview === 'string' ? preview : '');
+    const encoded = /^data:image\/(webp|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(typeof preview === 'string' ? preview : '');
     if (!encoded) throw new Error('压缩图格式无效');
-    previewBytes = Buffer.from(encoded[1], 'base64');
-    if (previewBytes.length < 12 || previewBytes.length > 255000 || previewBytes.toString('ascii', 0, 4) !== 'RIFF' || previewBytes.toString('ascii', 8, 12) !== 'WEBP') throw new Error('压缩图内容或大小无效');
+    previewBytes = Buffer.from(encoded[2], 'base64');
+    previewExtension = encoded[1] === 'jpeg' ? 'jpg' : 'webp';
+    const validPreview = previewExtension === 'jpg' ? previewBytes[0] === 0xff && previewBytes[1] === 0xd8 && previewBytes[2] === 0xff
+      : previewBytes.toString('ascii', 0, 4) === 'RIFF' && previewBytes.toString('ascii', 8, 12) === 'WEBP';
+    if (previewBytes.length < 12 || previewBytes.length > 255000 || !validPreview) throw new Error('压缩图内容或大小无效');
   }
   const extension = match[1] === 'jpeg' ? 'jpg' : match[1];
   const uploadDir = path.join(publicDir, 'assets', 'uploads');
@@ -437,7 +440,7 @@ async function storeImage(image, preview) {
     const previewDir = path.join(uploadDir, '.previews');
     try {
       await fs.mkdir(previewDir, { recursive: true });
-      await fs.writeFile(path.join(previewDir, path.basename(avatar) + '.webp'), previewBytes, { flag: 'wx' });
+      await fs.writeFile(path.join(previewDir, `${path.basename(avatar)}.${previewExtension}`), previewBytes, { flag: 'wx' });
     } catch (error) {
       await fs.unlink(path.join(uploadDir, path.basename(avatar)));
       throw error;
@@ -995,9 +998,14 @@ http.createServer(async (req, res) => {
     try { stat = await fs.stat(target); } catch { return json(res, 404, { error: '文件不存在' }); }
     if (!stat.isFile()) return json(res, 404, { error: '文件不存在' });
     if (url.searchParams.get('preview') === '1' && /^\/assets\/(?:uploads\/)?[\w.-]+\.(png|jpg|webp)$/i.test(url.pathname)) {
-      const preview = path.join(path.dirname(target), '.previews', path.basename(target) + '.webp');
+      const previewBase = path.join(path.dirname(target), '.previews', path.basename(target));
       try {
-        const previewStat = await fs.stat(preview);
+        let preview = `${previewBase}.jpg`;
+        const previewStat = await fs.stat(preview).catch(error => {
+          if (error.code !== 'ENOENT') throw error;
+          preview = `${previewBase}.webp`;
+          return fs.stat(preview);
+        });
         if (!previewStat.isFile()) throw new Error('Missing preview');
         target = preview;
         stat = previewStat;

@@ -81,6 +81,13 @@ test('post images upload, validate, persist and can be removed', async t => {
   assert.deepEqual(Buffer.from(await previewResponse.arrayBuffer()), previewBytes);
   const originalResponse = await fetch(base + withPreview.data.url);
   assert.deepEqual(Buffer.from(await originalResponse.arrayBuffer()), Buffer.from(tinyPng,'base64'));
+  const jpegPreview = Buffer.from('ffd8ffe000104a4649460001ffd9', 'hex');
+  const withJpeg = await call('/api/images', 'POST', { image: `data:image/png;base64,${tinyPng}`, imagePreview: `data:image/jpeg;base64,${jpegPreview.toString('base64')}` }, cookie);
+  assert.equal(withJpeg.status, 201);
+  const jpegResponse = await fetch(base + withJpeg.data.url + '?preview=1');
+  assert.equal(jpegResponse.headers.get('content-type'), 'image/jpeg');
+  assert.deepEqual(Buffer.from(await jpegResponse.arrayBuffer()), jpegPreview);
+  assert.deepEqual(Buffer.from(await (await fetch(base + withJpeg.data.url)).arrayBuffer()), Buffer.from(tinyPng, 'base64'));
   const previewHead = await fetch(`${base}${withPreview.data.url}?preview=1`, {method:'HEAD'});
   assert.equal(previewHead.headers.get('content-type'), 'image/webp');
   assert.equal((await previewHead.arrayBuffer()).byteLength, 0);

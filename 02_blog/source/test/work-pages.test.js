@@ -182,11 +182,13 @@ test('personal articles have independent list, readable detail, escaped content 
   assert.match(run("searchResults('想法独有词')"), /#articles\?item=post-essay/);
   assert.match(run("searchResults('学习独有词')"), /找到 0 条/);
   context.location.hash = '#articles?item=post-essay';
-  const detail = run('articlesPage()');
+  const detail = run('articleReaderContent(readingPost())');
+  assert.match(detail, /aria-label="关闭文章"/);
+  assert.match(run('articlesPage()'), /article-list-item/);
   assert.match(detail, /class="article-body">第一段\n\n第二段 &lt;img src=x&gt;/);
   assert.doesNotMatch(detail, /<script>|<img src=x>/);
   run('state.admin=true');
-  assert.match(run('articlesPage()'), /编辑文章|删除文章/);
+  assert.match(run('articleReaderContent(readingPost())'), /编辑文章|删除文章/);
   context.location.hash = '#articles?item=post-missing';
   assert.match(run('articlesPage()'), /暂时找不到/);
   context.location.hash = '#work';

@@ -62,7 +62,9 @@ function cropImage(source, squareOnly = false) {
         });
       } catch (error) { finish(null, error); }
     };
-    image.onerror = () => finish(null, new Error('图片读取失败，请重新选择'));
+    image.onerror = () => {
+      if (!finished) dialog.querySelector('.form-error').textContent = '当前浏览器无法预览这张图片，仍可使用原图上传。';
+    };
     dialog.showModal();
     image.src = source;
   });
