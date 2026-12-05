@@ -72,44 +72,60 @@ function moodRecordedSelection() {
   return { all, selected, year: selected?.date.slice(0,4) || '', month: selected?.date.slice(0,7) || '' };
 }
 
-function moodsPage() {
+function moodArchiveContent() {
   const {all, selected, year, month} = moodRecordedSelection();
   const years = [...new Set(all.map(entry => entry.date.slice(0,4)))];
   const months = [...new Set(all.filter(entry=>entry.date.startsWith(year)).map(entry=>entry.date.slice(0,7)))];
   const days = all.filter(entry=>entry.date.startsWith(month));
-  const links = (items, level, label, current) => `<section class="mood-date-list"><h3>${label}</h3><nav aria-label="按${label}翻阅">${items.map(value => {
+  const links = (items, level, label, current) => `<section class="mood-date-list"><h3>${label}</h3><nav aria-label="按${label}翻阅" data-mood-period="${level === 'day' ? month : level === 'month' ? year : ''}">${items.map(value => {
     const date = level === 'year' ? value : level === 'month' ? value : value.date;
     const text = level === 'year' ? `${value} 年` : level === 'month' ? `${Number(value.slice(5))} 月` : `${Number(value.date.slice(8))} 日`;
     return `<a class="mood-year-link ${date === current ? 'is-active' : ''}" href="${moodArchiveLink({[level]:date})}" ${date===current ? 'aria-current="true"' : ''}><span>${esc(text)}</span>${level==='day' ? `<small>${esc(moodInfo(value.mood)?.[2] || '')}</small>` : `<small>${all.filter(entry=>entry.date.startsWith(date)).length} 则</small>`}</a>`;
   }).join('')}</nav></section>`;
-  return `<div class="container page-moods mood-simple"><div class="module-nav-links"><a class="back-to-directory module-back-link" href="#life">← 返回生活日记</a><a class="back-to-directory back-to-directory-secondary" href="#home?item=home-chapters">← 返回目录</a></div><header class="mood-simple-heading"><div><span class="journal-kicker">THE WEATHER WITHIN</span><h1>心情手记</h1><p>选一个日子，读一读那天的心情。</p></div>${state.admin ? '<button class="btn mood-write" type="button" data-action="edit-mood">记录心情 ↗</button>' : ''}</header>${all.length ? `<div class="mood-basic-browser"><div class="mood-recorded-dates">${links(years,'year','年',year)}${links(months,'month','月',month)}${links(days,'day','日',selected.date)}</div><section class="mood-day-reading" aria-label="当天心情"><span class="journal-kicker">A DAY TO KEEP</span>${moodCard(selected,true)}</section></div>` : '<div class="mood-archive-empty"><h2>还没有心情记录</h2><p>等第一篇心情，慢慢写下。</p></div>'}</div>`;
+  return all.length ? `<div class="mood-basic-browser"><div class="mood-recorded-dates">${links(years,'year','年',year)}${links(months,'month','月',month)}${links(days,'day','日',selected.date)}</div><section class="mood-day-reading" aria-label="当天心情"><span class="journal-kicker">A DAY TO KEEP</span>${moodCard(selected,true)}</section></div>` : '<div class="mood-archive-empty"><h2>还没有心情记录</h2><p>等第一篇心情，慢慢写下。</p></div>';
+}
+
+function moodsPage() {
+  return `<div class="container page-moods mood-simple"><div class="module-nav-links"><a class="back-to-directory module-back-link" href="#life">← 返回生活日记</a><a class="back-to-directory back-to-directory-secondary" href="#home?item=home-chapters">← 返回目录</a></div><header class="mood-simple-heading"><div><span class="journal-kicker">THE WEATHER WITHIN</span><h1>心情手记</h1><p>选一个日子，读一读那天的心情。</p></div>${state.admin ? '<button class="btn mood-write" type="button" data-action="edit-mood">记录心情 ↗</button>' : ''}</header><div id="mood-archive">${moodArchiveContent()}</div></div>`;
 }
 
 let moodReadingAnimation;
 function updateMoodDayView() {
-  const reading = app.querySelector('.mood-day-reading');
-  if (!reading) return false;
+  const archive = app.querySelector('#mood-archive');
+  if (!archive) return false;
   const template = document.createElement('template');
-  template.innerHTML = moodsPage();
+  template.innerHTML = moodArchiveContent();
+  const reading = archive.querySelector('.mood-day-reading');
   const nextReading = template.content.querySelector('.mood-day-reading');
-  if (!nextReading) return false;
-  const lists = app.querySelectorAll('.mood-date-list nav');
+  moodReadingAnimation?.cancel();
+  if (!reading || !nextReading) {
+    archive.replaceChildren(template.content);
+    return true;
+  }
+  const lists = archive.querySelectorAll('.mood-date-list nav');
   template.content.querySelectorAll('.mood-date-list nav').forEach((next, index) => {
     const current = lists[index];
     if (!current) return;
     const oldLinks = [...current.querySelectorAll('a')];
     const newLinks = [...next.querySelectorAll('a')];
-    if (oldLinks.map(link=>link.getAttribute('href')).join('|') !== newLinks.map(link=>link.getAttribute('href')).join('|')) {
+    if (oldLinks.length !== newLinks.length || oldLinks.some((link, index) => link.getAttribute('href') !== newLinks[index].getAttribute('href'))) {
+      const scroll = current.dataset.moodPeriod === next.dataset.moodPeriod ? current.scrollTop : 0;
+      const focused = current.contains(document.activeElement);
       current.innerHTML = next.innerHTML;
-      current.scrollTop = 0;
+      current.scrollTop = scroll;
+      if (focused) current.querySelector('[aria-current]')?.focus({ preventScroll: true });
     } else newLinks.forEach((link, index) => {
-      oldLinks[index].className = link.className;
-      if (link.hasAttribute('aria-current')) oldLinks[index].setAttribute('aria-current', 'true');
-      else oldLinks[index].removeAttribute('aria-current');
+      const previous = oldLinks[index];
+      previous.className = link.className;
+      if (previous.innerHTML !== link.innerHTML) previous.innerHTML = link.innerHTML;
+      if (link.hasAttribute('aria-current')) previous.setAttribute('aria-current', 'true');
+      else previous.removeAttribute('aria-current');
     });
+    current.dataset.moodPeriod = next.dataset.moodPeriod;
   });
-  moodReadingAnimation?.cancel();
+  const restoreEditFocus = reading.contains(document.activeElement);
   reading.innerHTML = nextReading.innerHTML;
+  if (restoreEditFocus) reading.querySelector('[data-action="edit-mood"]')?.focus({ preventScroll: true });
   if (reading.animate && !motionReduced()) moodReadingAnimation = reading.animate([{opacity:.4,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:135,easing:'ease-out'});
   return true;
 }
@@ -164,8 +180,13 @@ document.addEventListener('submit', event => {
   }
 
 });
-document.addEventListener('click', event => {
-  if (event.target.closest('[data-mood-open-history]')) requestModalClose();
+document.addEventListener('click', async event => {
+  const historyLink = event.target.closest('[data-mood-open-history]');
+  if (historyLink && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+    event.preventDefault();
+    if (await requestModalClose()) location.hash = historyLink.hash;
+    return;
+  }
   const dateButton = event.target.closest('[data-mood-compose-shift], [data-mood-compose-today]');
   if (dateButton) {
     const form = dateButton.closest('form');

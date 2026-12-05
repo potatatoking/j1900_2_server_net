@@ -61,6 +61,39 @@ test('switching dates keeps the scroll position and avoids the full page transit
  assert.equal(run('partialUpdates'),1);
 });
 
+test('saving a mood closes the composer and updates the selected archive in place', async () => {
+  const { run, context, handlers } = await setup();
+  context.location.hash = '#moods?day=2026-11-29';
+  run(`state.moods = [{date:'2026-11-29',mood:'sunny',note:'旧内容'}];
+    globalThis.actions = [];
+    request = async (url, options) => ({ date: url.split('/').at(-1), ...JSON.parse(options.body) });
+    requestModalClose = async () => { actions.push('close'); return true; };
+    updateMoodDayView = () => { actions.push('archive'); return true; };
+    render = () => { throw new Error('Mood save must not render the full page'); };
+    toast = () => {};`);
+  const button = { disabled: false, textContent: '保存' };
+  const form = { id: 'mood-form', isConnected: true, values: { date: '2026-11-29', mood: 'calm', note: '新内容' }, matches: () => false, querySelector: selector => selector === 'button[type="submit"]' ? button : null };
+  await handlers.submit.at(-1)({ target: form, preventDefault() {} });
+  assert.equal(run('actions.join()'), 'close,archive');
+  assert.equal(run("state.moods.find(entry => entry.date === '2026-11-29').note"), '新内容');
+  assert.equal(context.location.hash, '#moods?day=2026-11-29');
+});
+
+test('repeated modal close requests share the same draft save and close once', async () => {
+  const { run, context, node } = await setup();
+  node.open = true;
+  context.window.matchMedia = () => ({ matches: true });
+  run(`globalThis.operations = [];
+    window.BlogWriter = { isActive: () => true, beforeClose: () => new Promise(resolve => { operations.push('draft'); globalThis.finishDraft = resolve; }) };
+    closeModal = () => { operations.push('close'); modal.open = false; };
+    globalThis.firstClose = requestModalClose();
+    globalThis.secondClose = requestModalClose();`);
+  assert.equal(run('firstClose === secondClose'), true);
+  run('finishDraft(true)');
+  assert.equal(await run('firstClose'), true);
+  assert.equal(run('operations.join()'), 'draft,close');
+});
+
 test('mood journal escapes notes, gives editing controls only to admins and offers all moods in the composer', async () => {
   const { run } = await setup();
   run(`state.moods = [{date:'2026-11-30',mood:'happy',note:'<img src=x onerror=alert(1)>'}];`);

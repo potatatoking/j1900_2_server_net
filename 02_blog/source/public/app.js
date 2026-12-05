@@ -435,6 +435,14 @@ async function paperTransition(commit, label, reverse = false, enabled = true) {
 }
 let chapterNavigatePending = '';
 function changePage(event) {
+  if (adminMode && modal.open && event?.oldURL && !(currentDetail() && modalContent.querySelector('.blog-updates'))) {
+    const target = location.href;
+    return requestModalClose().then(closed => {
+      if (location.href !== target) return;
+      if (closed) changePage(event);
+      else history.replaceState(history.state, '', event.oldURL);
+    });
+  }
   if (detailReader && event?.newURL === detailReader.origin) {
     hideDetailReader();
     return;
@@ -1973,17 +1981,31 @@ function animateConversationEntrance(sourceRect, composing = false) {
   };
 }
 let modalExit = null;
+let pendingModalClose = null;
+let modalVersion = 0;
+let modalTrigger = null;
 function stopModalExit() {
   const animation = modalExit;
   modalExit = null;
   if (animation) animation.cancel();
   modal.classList.remove('modal-leaving');
 }
-async function requestModalClose() {
-  if (window.BlogWriter?.isActive() && !await window.BlogWriter.beforeClose()) return;
-  if (!modal.open) return;
-  if (modalExit) return modalExit.finished.catch(() => {});
-  if (!modal.animate || motionReduced()) return closeModal();
+function requestModalClose() {
+  if (!modal.open) return Promise.resolve(true);
+  if (pendingModalClose) return pendingModalClose;
+  const request = finishModalClose(modalVersion).finally(() => {
+    if (pendingModalClose === request) pendingModalClose = null;
+  });
+  pendingModalClose = request;
+  return request;
+}
+async function finishModalClose(version) {
+  if (window.BlogWriter?.isActive() && !await window.BlogWriter.beforeClose()) return false;
+  if (version !== modalVersion) return false;
+  if (!modal.animate || motionReduced()) {
+    closeModal();
+    return true;
+  }
   const current = getComputedStyle(modal);
   const start = { opacity: current.opacity, transform: current.transform };
   stopConversationEntrance();
@@ -2002,17 +2024,37 @@ async function requestModalClose() {
     opacity: 0, transform: `translate(${x}px, ${y}px) scale(${closingScale})`
   }], { duration: 165, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
   modalExit = animation;
-  return animation.finished.then(() => { if (modalExit === animation) closeModal(); }, () => {});
+  // Closing must finish even if a background tab pauses its animations.
+  let fallback;
+  await Promise.race([animation.finished.catch(() => {}), new Promise(resolve => { fallback = setTimeout(resolve, 220); })]);
+  clearTimeout(fallback);
+  if (version !== modalVersion || modalExit !== animation) return false;
+  closeModal();
+  return true;
 }
 function openModal(html, options = {}) {
   const wasOpen = modal.open;
+  ++modalVersion;
+  pendingModalClose = null;
+  if (!wasOpen) modalTrigger = { element: document.activeElement };
   stopModalExit(); stopConversationEntrance(); stopBookAnimations(); activeTopicId = ''; activeBookId = '';
   modal.removeAttribute('aria-labelledby');
   const update = () => { modal.classList.remove('is-writing-focused'); modalContent.innerHTML = '<p id="modal-status" class="modal-status" role="status" aria-live="polite" hidden></p>' + html; };
   if (wasOpen) updateContent(modalContent, update);
   else { update(); modal.showModal(); if (options.animate !== false) animateConversationEntrance(); }
 }
-function closeModal() { modal.classList.remove('is-writing-focused'); stopModalExit(); stopConversationEntrance(); stopBookAnimations(); activeTopicId = ''; activeBookId = ''; modal.close(); modalContent.innerHTML = ''; }
+function closeModal() {
+  const trigger = modalTrigger?.element;
+  modalTrigger = null;
+  const { scrollX, scrollY } = window;
+  modal.classList.remove('is-writing-focused');
+  stopModalExit(); stopConversationEntrance(); stopBookAnimations();
+  activeTopicId = ''; activeBookId = '';
+  modal.close();
+  modalContent.innerHTML = '';
+  if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+  if (window.scrollX !== scrollX || window.scrollY !== scrollY) window.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' });
+}
 function loginForm() {
   return `<form id="login-form"><label for="password">管理员密码</label><input class="field" type="password" id="password" name="password" required autocomplete="current-password" aria-describedby="login-error"><p id="login-error" role="alert" class="login-error" hidden></p><button class="btn" type="submit">进入管理后台</button></form>${!state.loginEnabled ? '<p class="status">请先在服务器设置 BLOG_ADMIN_PASSWORD。</p>' : ''}`;
 }
@@ -2238,8 +2280,24 @@ function formData(form) { return {...Object.fromEntries(new FormData(form).entri
 document.querySelector('#login-button')?.addEventListener('click', adminModal);
 document.querySelector('#back-to-top').addEventListener('click', () => window.scrollTo({ top: 0, behavior: motionReduced() ? 'instant' : 'smooth' }));
 document.querySelector('#modal-close').addEventListener('click', requestModalClose);
-modal.addEventListener('click', event => { if (event.target === modal) requestModalClose(); });
+function onModalBackdrop(event) {
+  if (event.target !== modal) return false;
+  const bounds = modal.getBoundingClientRect();
+  return event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom;
+}
+let modalBackdropPress = false;
+modal.addEventListener('pointerdown', event => { modalBackdropPress = onModalBackdrop(event); });
+modal.addEventListener('click', event => {
+  if (modalBackdropPress && onModalBackdrop(event)) requestModalClose();
+  modalBackdropPress = false;
+});
 modal.addEventListener('cancel', event => { event.preventDefault(); requestModalClose(); });
+modal.addEventListener('close', () => {
+  if (!modal.open && modalTrigger) {
+    modal.showModal();
+    requestModalClose();
+  }
+});
 modal.addEventListener('click', event => {
   if (event.target.closest('[data-hobby-remove]')) {
     const row = event.target.closest('.hobby-row');
@@ -2496,7 +2554,7 @@ document.addEventListener('click', async event => {
     if (action === 'edit-post') {
       const post = state.posts.find(post => post.id === id);
       if (post) {
-        if (detailReader && modal.open) await requestModalClose();
+        if (detailReader && modal.open && !await requestModalClose()) return;
         await postModal(post.type, post);
       }
     }
@@ -2660,7 +2718,14 @@ document.addEventListener('submit', async event => {
       state.readingHistory = await request('/api/reading-history');
       await requestModalClose(); refreshAdminRegions('#reading-plan, #reading-library'); toast(state.readingPlan.progress === 100 ? '已读完，记录已收录到历史书库' : '阅读计划已保存');
     }
-    if (form.id === 'mood-form') { const { date: day, mood, note } = values; const entry = await request(`/api/moods/${encodeURIComponent(day)}`, { method: 'PUT', body: JSON.stringify({ mood, note }) }); state.moods = state.moods.filter(item => item.date !== entry.date).concat(entry); await requestModalClose(); render(); toast('心情已保存'); }
+    if (form.id === 'mood-form') {
+      const { date: day, mood, note } = values;
+      const entry = await request(`/api/moods/${encodeURIComponent(day)}`, { method: 'PUT', body: JSON.stringify({ mood, note }) });
+      state.moods = state.moods.filter(item => item.date !== entry.date).concat(entry);
+      if (form.isConnected) await requestModalClose();
+      if (!updateMoodDayView()) refreshAdminRegions('.mood-picker, .mood-history-list, .section-entries');
+      toast('心情已保存');
+    }
     if (form.id === 'topic-form') { const topic = await request('/api/topics', { method: 'POST', body: JSON.stringify(values) }); window.BlogWriter?.completed(form); state.topics.unshift(topic); await requestModalClose(); refreshAdminRegions('.talk-bubbles'); topicConversation(topic.id); toast('话题已发布'); }
     if (form.id === 'topic-edit-form') { const topic = await request(`/api/topics/${form.dataset.id}`, { method: 'PUT', body: JSON.stringify(values) }); window.BlogWriter?.completed(form); state.topics = state.topics.map(item => item.id === topic.id ? topic : item); await requestModalClose(); refreshAdminRegions('.talk-bubbles'); toast('留言已更新'); }
     if (form.matches('.reply-form')) {
